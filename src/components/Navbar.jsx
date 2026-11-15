@@ -204,6 +204,7 @@ const Navbar = () => {
               <a
                 href={getMallAuthLink()}
                 target="_blank"
+                rel="noopener noreferrer"
                 className="text-black font-generalsans-medium text-[.75rem]"
               >
                 Shopping
@@ -211,6 +212,7 @@ const Navbar = () => {
               <a
                 href="https://payarenaverification.com/home"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="text-black font-generalsans-medium text-[.75rem]"
               >
                 Verification

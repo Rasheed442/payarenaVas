@@ -24,7 +24,7 @@ const Content2 = ({ cardType }) => {
           Validate the credibility and authenticity of information, people,{" "}
           <br /> or processes with our professional verification services.
         </p>
-        <a href="https://payarenaverification.com/home" target="_blank">
+        <a href="https://payarenaverification.com/home" target="_blank" rel="noopener noreferrer">
           <Button
             text="Learn More"
             background="#009bff"

@@ -18,6 +18,7 @@ export default function DownloadComponent({ appName = "Payarena" }) {
             className="w-[66%]"
             href="https://play.google.com/store/apps/details?id=com.unifiedpayment.payarena"
             target="_blank"
+            rel="noopener noreferrer"
           >
             {/* < width="100%" /> */}
             <img
@@ -32,6 +33,7 @@ export default function DownloadComponent({ appName = "Payarena" }) {
             className="w-[66%]"
             href="https://apps.apple.com/ng/app/payarena/id1637449009"
             target="_blank"
+            rel="noopener noreferrer"
           >
             <img
               src={DownloadAppleIcon}

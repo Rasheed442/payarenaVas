@@ -67,6 +67,7 @@ const SideSelectMobile = ({ selectedNetwork, setSelectedNetwork }) => {
                 <a
                   href={data?.Url}
                   target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => {
                     dispatch(catalogActions.toggleBillerisLink(true));
                     dispatch(catalogActions.setSelectedBiller(""));

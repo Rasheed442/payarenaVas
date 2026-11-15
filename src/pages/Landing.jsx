@@ -221,13 +221,14 @@ const Landing = () => {
                       {icons.pay}
                     </PayIcon>
                     <img src={iconDivider} alt="" className="iconDivider" />
-                    <ShopIcon href={getMallAuthLink()} target="_blank">
+                    <ShopIcon href={getMallAuthLink()} target="_blank" rel="noopener noreferrer">
                       {icons.shop}
                     </ShopIcon>
                     <img src={iconDivider} alt="" className="iconDivider" />
                     <VerifyIcon
                       href="https://payarenaverification.com/home"
                       target="_blank"
+                      rel="noopener noreferrer"
                     >
                       {icons.verify}
                     </VerifyIcon>

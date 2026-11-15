@@ -72,6 +72,7 @@ const Footer = () => {
             <a
               href={getMallAuthLink()}
               target="_blank"
+              rel="noopener noreferrer"
               className="footer-link"
             >
               Shopping
@@ -79,6 +80,7 @@ const Footer = () => {
             <a
               href="https://payarenaverification.com/home"
               target="_blank"
+              rel="noopener noreferrer"
               className="footer-link"
             >
               Verification
@@ -86,6 +88,7 @@ const Footer = () => {
             <a
               href="https://sandbox.up-ng.com"
               target="_blank"
+              rel="noopener noreferrer"
               className="footer-link"
             >
               API Sandbox

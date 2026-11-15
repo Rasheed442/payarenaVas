@@ -156,6 +156,7 @@ const MobileNav = () => {
               <a
                 href={getMallAuthLink()}
                 target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => {
                   setShowNav(false);
                 }}
@@ -166,6 +167,7 @@ const MobileNav = () => {
               <a
                 href="https://payarenaverification.com/home"
                 target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => {
                   setShowNav(false);
                 }}

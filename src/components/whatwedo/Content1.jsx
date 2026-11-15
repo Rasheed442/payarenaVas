@@ -33,7 +33,7 @@ const Content1 = ({ cardType }) => {
             ""
           )}
         </p>
-        <a href="https://mall.payarena.com/" target="_blank">
+        <a href="https://mall.payarena.com/" target="_blank" rel="noopener noreferrer">
           <Button
             text="Start Shopping"
             background="#009bff"

@@ -256,6 +256,7 @@ const SideSelect = ({ selectedNetwork, setSelectedNetwork }) => {
                   <a
                     href={data?.Url}
                     target="_blank"
+                    rel="noopener noreferrer"
                     onClick={() => {
                       fetching();
                       // dispatch(catalogActions.toggleBillerisLink(true));

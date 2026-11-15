@@ -107,7 +107,7 @@ const Testimonials = () => {
                     </p>
                   </div>
                 </div>
-                <a href="https://mall.payarena.com/" target="_blank">
+                <a href="https://mall.payarena.com/" target="_blank" rel="noopener noreferrer">
                   <Button
                     text="Try Payarena"
                     background="#009BFF"
@@ -152,7 +152,7 @@ const Testimonials = () => {
                     </p>
                   </div>
                 </div>
-                <a href="https://payarenaverification.com/home" target="_blank">
+                <a href="https://payarenaverification.com/home" target="_blank" rel="noopener noreferrer">
                   <Button
                     text="Try Payarena"
                     background="#009BFF"

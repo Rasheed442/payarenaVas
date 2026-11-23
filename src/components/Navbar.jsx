@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import Button from "./bits/Button";
 import styled from "styled-components";
 import { useNavigate } from "react-router-dom";
+import { FiZap } from "react-icons/fi";
 import SearchInput from "./bits/SearchInput";
 import Countries from "../Countries";
 import { useDispatch, useSelector } from "react-redux";
@@ -25,7 +26,7 @@ const Navbar = () => {
   const getMallAuthLink = () => {
     try {
       const token = localStorage.getItem("token") || localStorage.getItem("mall-token");
-      const mallUrl =  "https://mall.payarena.com";
+      const mallUrl = "https://mall.payarena.com";
 
       if (!token) return mallUrl;
 
@@ -81,7 +82,7 @@ const Navbar = () => {
     }
   }, [location.pathname]);
   const handleNavigation = () => {
-    navigate( "/register");
+    navigate("/register");
   };
   return (
     <>
@@ -102,11 +103,10 @@ const Navbar = () => {
 
                 return (
                   <Link
-                    className={`${
-                      location.pathname === link.path
-                        ? `text-accent1`
-                        : `text-white`
-                    } font-generalsans-medium text-[.75rem]`}
+                    className={`${location.pathname === link.path
+                      ? `text-accent1`
+                      : `text-white`
+                      } font-generalsans-medium text-[.75rem]`}
                     key={id}
                     to={link.path}
                     onClick={() => {
@@ -130,31 +130,32 @@ const Navbar = () => {
                 Login
               </Link>
               {/* <Countries /> */}
-            <div>
-  {isLoggedIn() ? (
-    <Link
-      to="/dashboard"
-      className="bg-[#F58220] text-white text-sm px-4 py-2 rounded"
-    >
-      Return to Dashboard
-    </Link>
-  ) : (
-    <Button
-      text="Get Started"
-      background="#F58220"
-      color="#fff"
-      width="120px"
-      height="40px"
-      borderRadius="9px"
-      fontSize="13px"
-      fontFamily="GeneralSans-Regular, sans-serif"
-      style={
-        isHomePage ? { boxShadow: "0px 4px 20px 0px #00000059" } : {}
-      }
-      action={handleNavigation}
-    />
-  )}
-            </div>
+              <div className="flex items-center gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => navigate("/payment/airtime_recharge")}
+                  className="group relative inline-flex items-center justify-center gap-2 px-5 py-2.5 h-[42px] rounded-[10px] bg-white text-[#F58220] font-generalsans-medium text-[13.5px] whitespace-nowrap border border-[#F58220]/25 shadow-[0_4px_16px_rgba(0,0,0,0.08)] hover:bg-[#FFF8F3] hover:border-[#F58220]/50 hover:shadow-[0_6px_22px_rgba(245,130,32,0.22)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200 cursor-pointer"
+                >
+                  <FiZap className="w-3.5 h-3.5 text-[#F58220] transition-transform duration-200 group-hover:scale-110" />
+                  <span>Transact as Guest</span>
+                </button>
+                {isLoggedIn() ? (
+                  <Link
+                    to="/dashboard"
+                    className="inline-flex items-center justify-center px-5 py-2.5 h-[42px] rounded-[10px] bg-[#F58220] text-white font-generalsans-medium text-[13.5px] whitespace-nowrap shadow-[0_4px_16px_rgba(245,130,32,0.35)] hover:bg-[#e07110] hover:shadow-[0_6px_22px_rgba(245,130,32,0.45)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200"
+                  >
+                    Return to Dashboard
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleNavigation}
+                    className="inline-flex items-center justify-center px-5 py-2.5 h-[42px] min-w-[120px] rounded-[10px] bg-[#F58220] text-white font-generalsans-medium text-[13.5px] whitespace-nowrap shadow-[0_4px_16px_rgba(245,130,32,0.35)] hover:bg-[#e07110] hover:shadow-[0_6px_22px_rgba(245,130,32,0.45)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200 cursor-pointer"
+                  >
+                    Get Started
+                  </button>
+                )}
+              </div>
 
             </div>
           </NavWrapper>
@@ -176,11 +177,10 @@ const Navbar = () => {
 
                 return (
                   <Link
-                    className={`${
-                      location.pathname === link.path
-                        ? `text-accent1`
-                        : `text-black`
-                    } font-generalsans-medium text-[.75rem]`}
+                    className={`${location.pathname === link.path
+                      ? `text-accent1`
+                      : `text-black`
+                      } font-generalsans-medium text-[.75rem]`}
                     key={id}
                     to={link.path}
                     onClick={() => {
@@ -193,11 +193,10 @@ const Navbar = () => {
               })}
               <Link
                 to="/payment/airtime_recharge"
-                className={`${
-                  location.pathname.includes("/payment")
-                    ? `text-accent1`
-                    : `text-black`
-                } font-generalsans-medium text-[.75rem]`}
+                className={`${location.pathname.includes("/payment")
+                  ? `text-accent1`
+                  : `text-black`
+                  } font-generalsans-medium text-[.75rem]`}
               >
                 Payment
               </Link>

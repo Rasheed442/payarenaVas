@@ -297,12 +297,12 @@ export default function DashboardV2() {
   };
 
   const thinScroll =
-  "[scrollbar-width:thin] [scrollbar-color:rgba(26,18,16,0.2)_transparent] " +
-  "[&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-track]:bg-transparent " +
-  "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#1a1210]/20 " +
-  "hover:[&::-webkit-scrollbar-thumb]:bg-[#f26a10]/50";
+    "[scrollbar-width:thin] [scrollbar-color:rgba(26,18,16,0.2)_transparent] " +
+    "[&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-track]:bg-transparent " +
+    "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#1a1210]/20 " +
+    "hover:[&::-webkit-scrollbar-thumb]:bg-[#f26a10]/50";
 
-const card = `rounded-2xl h-full bg-white overflow-auto ${thinScroll} shadow-[0_1px_2px_rgba(26,18,16,0.04),0_6px_18px_rgba(26,18,16,0.04)]`;
+  const card = `rounded-2xl h-full bg-white overflow-auto ${thinScroll} shadow-[0_1px_2px_rgba(26,18,16,0.04),0_6px_18px_rgba(26,18,16,0.04)]`;
 
   // Fetch dashboard data
   useEffect(() => {
@@ -724,114 +724,114 @@ const card = `rounded-2xl h-full bg-white overflow-auto ${thinScroll} shadow-[0_
               {/* Center scrollable column */}
               <div className="flex min-w-0 flex-col gap-4 min-md:h-full min-md:overflow-y-auto min-md:pr-2 min-md:pb-4 [scrollbar-width:thin] min-md:[&::-webkit-scrollbar]:w-1.5 min-md:[&::-webkit-scrollbar-thumb]:rounded-full min-md:[&::-webkit-scrollbar-thumb]:bg-[#1a1210]/15 min-md:hover:[&::-webkit-scrollbar-thumb]:bg-[#1a1210]/25">
                 {/* Wallet card */}
-            <section className="relative shrink-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#ff7a22] via-[#f56a10] to-[#e04e05] p-5 text-white shadow-[0_12px_30px_rgba(240,100,20,0.22)] md:p-6">
-  {loading && (
-    <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#f56a10]/80">
-      <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/30 border-t-white" />
-    </div>
-  )}
-  <span className="pointer-events-none absolute -right-8 -top-20 h-56 w-56 rounded-full bg-white/10" />
-  <span className="pointer-events-none absolute -bottom-32 left-[55%] h-64 w-64 rounded-full bg-white/10" />
+                <section className="relative shrink-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#ff7a22] via-[#f56a10] to-[#e04e05] p-5 text-white shadow-[0_12px_30px_rgba(240,100,20,0.22)] md:p-6">
+                  {loading && (
+                    <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#f56a10]/80">
+                      <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/30 border-t-white" />
+                    </div>
+                  )}
+                  <span className="pointer-events-none absolute -right-8 -top-20 h-56 w-56 rounded-full bg-white/10" />
+                  <span className="pointer-events-none absolute -bottom-32 left-[55%] h-64 w-64 rounded-full bg-white/10" />
 
-  {/* Top row: balance left, card top right */}
-  <div className="relative flex items-start justify-between gap-4">
-    {/* Left: balance */}
-    <div className="min-w-0 flex-1">
-      <button
-        type="button"
-        onClick={() => setBalanceVisible((v) => !v)}
-        aria-label={balanceVisible ? "Hide wallet balance" : "Show wallet balance"}
-        className="flex items-center gap-2 text-[12.5px] text-white/85"
-      >
-        Wallet balanc
-        {balanceVisible ? <FiEye size={12} /> : <FiEyeOff size={12} />}
-      </button>
+                  {/* Top row: balance left, card top right */}
+                  <div className="relative flex items-start justify-between gap-4">
+                    {/* Left: balance */}
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => setBalanceVisible((v) => !v)}
+                        aria-label={balanceVisible ? "Hide wallet balance" : "Show wallet balance"}
+                        className="flex items-center gap-2 text-[12.5px] text-white/85"
+                      >
+                        Wallet balanc
+                        {balanceVisible ? <FiEye size={12} /> : <FiEyeOff size={12} />}
+                      </button>
 
-      <p className="my-6 text-[44px] sm:[30px] font-extrabold leading-none tracking-tight lg:text-[34px]">
-        {balanceVisible ? (
-          <>
-            ₦{parseFloat(balance?.balance || balance?.currentBalance || 0).toLocaleString()}
-            <span className="text-[18px] font-bold text-white/60 lg:text-[20px]">.00</span>
-          </>
-        ) : (
-          "₦••••••••"
-        )}
-      </p>
+                      <p className="my-6 text-[44px] sm:[30px] font-extrabold leading-none tracking-tight lg:text-[34px]">
+                        {balanceVisible ? (
+                          <>
+                            ₦{parseFloat(balance?.balance || balance?.currentBalance || 0).toLocaleString()}
+                            <span className="text-[18px] font-bold text-white/60 lg:text-[20px]">.00</span>
+                          </>
+                        ) : (
+                          "₦••••••••"
+                        )}
+                      </p>
 
-      <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-light">
-        <FiTrendingUp size={12} />
-        +₦{graphData?.weeklyGrowth || 0} This week
-      </span>
-    </div>
+                      <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-light">
+                        <FiTrendingUp size={12} />
+                        +₦{graphData?.weeklyGrowth || 0} This week
+                      </span>
+                    </div>
 
-    {/* Right: linked card (slightly smaller) */}
-    <div className="w-[240px] shrink-0 rounded-2xl border border-white/[0.06] bg-gradient-to-br from-[#1e120b] via-[#2b1810] to-[#3a2218] p-4 shadow-[0_10px_24px_rgba(0,0,0,0.32)] sm:w-[265px] md:w-[295px] xl:w-[330px] xl:p-5">
-      <div className="flex min-h-[155px] flex-col justify-between gap-3 md:min-h-[165px] xl:min-h-[185px]">
-        {/* Top: label + brand */}
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-medium text-white/50">Linked card</p>
-          <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-extrabold italic text-[#1a3a8f] shadow-sm">
-            VISA
-          </span>
-        </div>
+                    {/* Right: linked card (slightly smaller) */}
+                    <div className="w-[240px] shrink-0 rounded-2xl border border-white/[0.06] bg-gradient-to-br from-[#1e120b] via-[#2b1810] to-[#3a2218] p-4 shadow-[0_10px_24px_rgba(0,0,0,0.32)] sm:w-[265px] md:w-[295px] xl:w-[330px] xl:p-5">
+                      <div className="flex min-h-[155px] flex-col justify-between gap-3 md:min-h-[165px] xl:min-h-[185px]">
+                        {/* Top: label + brand */}
+                        <div className="flex items-center justify-between">
+                          <p className="text-[11px] font-medium text-white/50">Linked card</p>
+                          <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-extrabold italic text-[#1a3a8f] shadow-sm">
+                            VISA
+                          </span>
+                        </div>
 
-        {/* Middle: chip + number */}
-        <div>
-          <div className="mb-3 h-8 w-11 rounded-md bg-gradient-to-br from-[#e8c76a] to-[#c9a23a] shadow-inner xl:h-9 xl:w-12" />
-          <p className="flex items-center gap-2.5 whitespace-nowrap text-[14px] font-semibold tracking-[0.12em] md:text-[15px] xl:gap-3 xl:text-[17px]">
-            <span>••••</span>
-            <span>••••</span>
-            <span>••••</span>
-            <span>8888</span>
-          </p>
-        </div>
+                        {/* Middle: chip + number */}
+                        <div>
+                          <div className="mb-3 h-8 w-11 rounded-md bg-gradient-to-br from-[#e8c76a] to-[#c9a23a] shadow-inner xl:h-9 xl:w-12" />
+                          <p className="flex items-center gap-2.5 whitespace-nowrap text-[14px] font-semibold tracking-[0.12em] md:text-[15px] xl:gap-3 xl:text-[17px]">
+                            <span>••••</span>
+                            <span>••••</span>
+                            <span>••••</span>
+                            <span>8888</span>
+                          </p>
+                        </div>
 
-        {/* Bottom: holder + expiry */}
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[9px] uppercase tracking-wider text-white/40">Card holder</p>
-            <p className="mt-0.5 truncate text-[12px] font-semibold text-white/80 xl:text-[13px]">
-              {balance?.accountName || fullName}
-            </p>
-          </div>
-          <div className="shrink-0 text-right">
-            <p className="text-[9px] uppercase tracking-wider text-white/40">Account</p>
-            <p className="mt-0.5 text-[12px] font-semibold text-white/80 xl:text-[13px]">
-              {balance?.accountNumber || "•••• •••• •••• 8888"}
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+                        {/* Bottom: holder + expiry */}
+                        <div className="flex items-end justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[9px] uppercase tracking-wider text-white/40">Card holder</p>
+                            <p className="mt-0.5 truncate text-[12px] font-semibold text-white/80 xl:text-[13px]">
+                              {balance?.accountName || fullName}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-[9px] uppercase tracking-wider text-white/40">Account</p>
+                            <p className="mt-0.5 text-[12px] font-semibold text-white/80 xl:text-[13px]">
+                              {balance?.accountNumber || "•••• •••• •••• 8888"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
 
-  {/* Actions */}
-  <div className="relative mt-6 grid grid-cols-3 gap-2 md:gap-3">
-    <Link
-      to="/wallet"
-      state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
-      onClick={() => {
-        sessionStorage.setItem("fromDashboard", "true");
-        sessionStorage.setItem("returnTo", "/dashboard-v2");
-      }}
-      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2 text-[12px] font-medium text-[#e04e05] hover:bg-white/90 md:text-[12.5px]"
-    >
-      <FiPlus size={14} /> Add money
-    </Link>
-    <Link
-      to="#"
-      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-2 text-[12px] font-medium hover:bg-white/25 md:text-[12.5px]"
-    >
-      <FiRepeat size={14} /> Transfer
-    </Link>
-    <Link
-      to="#"
-      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-2 text-[12px] font-medium hover:bg-white/25 md:text-[12.5px]"
-    >
-      <FiClock size={14} /> Transactions
-    </Link>
-  </div>
-</section> 
+                  {/* Actions */}
+                  <div className="relative mt-6 grid grid-cols-3 gap-2 md:gap-3">
+                    <Link
+                      to="/wallet"
+                      state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
+                      onClick={() => {
+                        sessionStorage.setItem("fromDashboard", "true");
+                        sessionStorage.setItem("returnTo", "/dashboard-v2");
+                      }}
+                      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2 text-[12px] font-medium text-[#e04e05] hover:bg-white/90 md:text-[12.5px]"
+                    >
+                      <FiPlus size={14} /> Add money
+                    </Link>
+                    <Link
+                      to="#"
+                      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-2 text-[12px] font-medium hover:bg-white/25 md:text-[12.5px]"
+                    >
+                      <FiRepeat size={14} /> Transfer
+                    </Link>
+                    <Link
+                      to="#"
+                      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-2 text-[12px] font-medium hover:bg-white/25 md:text-[12.5px]"
+                    >
+                      <FiClock size={14} /> Transactions
+                    </Link>
+                  </div>
+                </section>
 
                 {/* Quick actions */}
                 <section>
@@ -973,9 +973,9 @@ const card = `rounded-2xl h-full bg-white overflow-auto ${thinScroll} shadow-[0_
                           key={title}
                           className="flex items-center gap-3 rounded-xl py-2.5 transition-colors hover:bg-[#faf8f6]"
                         >
-                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#f1e4d8] bg-[#fff6ef] text-[#f26a10]">
-  <Icon size={16} />
-</span>
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#f1e4d8] bg-[#fff6ef] text-[#f26a10]">
+                            <Icon size={16} />
+                          </span>
                           <span className="min-w-0 flex-1">
                             <span className="block text-[13px] font-semibold">{title}</span>
                             <span className="mt-0.5 block truncate text-[11px] text-[#8a817b]">{detail}</span>

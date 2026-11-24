@@ -43,29 +43,29 @@ export default function ChangePinModal({ modal, closeModal }) {
         innerRef={formRef}
         initialValues={initialValues}
         validationSchema={validateSchema}
-        onSubmit={() => {}}
+        onSubmit={() => { }}
       >
         {({ isSubmitting, isValid }) => (
           <div className="flex-[1] py-[0]">
             <Form className="mt-10">
               <PinInput
                 name="old_pin"
-                label="Enter Old 4 digit pin"
+                label="Enter Old 6 digit pin"
                 // label=""
-                numInputs={4}
+                numInputs={6}
               />
 
               <PinInput
                 name="new_pin"
-                label="Enter New 4 digit pin"
+                label="Enter New 6 digit pin"
                 // label=""
-                numInputs={4}
+                numInputs={6}
               />
               <PinInput
                 name="confirm_pin"
-                label="Confirm New 4 digit pin"
+                label="Confirm New 6 digit pin"
                 // label=""
-                numInputs={4}
+                numInputs={6}
               />
 
               <Button

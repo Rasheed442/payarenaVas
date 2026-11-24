@@ -23,19 +23,20 @@ export default function ResetPinModal({ modal, closeModal }) {
   };
 
   const validateSchema = Yup.object().shape({
-    otp: Yup.string().required("Otp is required!"),
-    new_pin: Yup.string().required("Pin is required!"),
+    otp: Yup.string().required("OTP is required!"),
+    new_pin: Yup.string()
+      .required("PIN is required!")
+      .length(6, "PIN must be exactly 6 digits"),
     confirm_pin: Yup.string()
-      .required("Pin is required!")
-      .oneOf([Yup.ref("new_pin")], "Pins do not match"),
+      .required("Please confirm your PIN!")
+      .oneOf([Yup.ref("new_pin")], "PINs do not match"),
   });
 
   return (
     <AppModal
       modalState={modal}
       heading="Reset PIN"
-      desc="Provide the required info below to reset 
-      your pin."
+      desc="Provide the required info below to reset your PIN."
       closeModal={closeModal}
       walletBalance={false}
     >
@@ -43,11 +44,11 @@ export default function ResetPinModal({ modal, closeModal }) {
         innerRef={formRef}
         initialValues={initialValues}
         validationSchema={validateSchema}
-        onSubmit={() => {}}
+        onSubmit={() => { }}
       >
         {({ isSubmitting, isValid }) => (
           <div className="flex-[1] py-[0]">
-            <Form className="mt-10">
+            <Form className="mt-6 space-y-4">
               <Input
                 error={error}
                 showError={error}
@@ -59,22 +60,20 @@ export default function ResetPinModal({ modal, closeModal }) {
 
               <PinInput
                 name="new_pin"
-                label="Enter New 4 digit pin"
-                // label=""
-                numInputs={4}
+                label="Enter New 6-digit PIN"
+                numInputs={6}
               />
               <PinInput
                 name="confirm_pin"
-                label="Confirm New 4 digit pin"
-                // label=""
-                numInputs={4}
+                label="Confirm New 6-digit PIN"
+                numInputs={6}
               />
 
               <Button
                 text="UPDATE"
                 background="#F58220"
                 color="#ffffff"
-                style={{ flexDirection: "row-reverse", marginTop: "4rem" }}
+                style={{ flexDirection: "row-reverse", marginTop: "2rem" }}
                 height="50px"
                 fontSize="13px"
               />

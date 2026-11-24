@@ -6,7 +6,7 @@ export default function Component({
   name,
   label,
   helpText,
-  extraClasses = "mx-auto w-[50%]",
+  extraClasses = "",
   altLink,
   format,
   placeHolder,
@@ -15,10 +15,13 @@ export default function Component({
   rightIcon,
   error,
   numInputs = 6,
-  className = "p-2 border-gray-200 !w-12 mx-4 rounded text-gray-800 ",
+  isMasked = false,
+  inputType,
+  className = "",
   ...props
 }) {
   const [exError, setShowExError] = useState(error);
+  const [showPin, setShowPin] = useState(!isMasked);
 
   useEffect(() => {
     const timeout = setTimeout(() => setShowExError(error), 1000);
@@ -27,81 +30,99 @@ export default function Component({
       clearTimeout(timeout);
     };
   }, [error]);
+
+  const resolvedInputType = inputType || (showPin ? "tel" : "password");
+
   return (
     <Field name={name}>
       {({
         field: { value },
-        meta: { touched, error },
+        meta: { touched, error: fieldError },
         form: { setFieldValue },
       }) => {
-        const formatValue = (val) => (format ? format(val) : val);
+        const formatValue = (val) => (format ? format(val) : (val ?? ""));
+        const hasError = (touched && fieldError) || exError;
+
         return (
-          <fieldset className="space-y-2 mb-6">
-            {label && (
-              <div className="flex justify-between items-center mt-3 mb-2">
+          <fieldset className={`mb-5 ${extraClasses}`}>
+            {(label || altLink) && (
+              <div className="flex justify-between items-center mb-2">
                 {label ? (
                   <label
                     htmlFor={name}
-                    className=" tracking-wider text-sm text-gray-900"
+                    className="text-[13px] font-semibold text-gray-800 tracking-wide"
                   >
                     {label}
                   </label>
                 ) : (
                   <span />
                 )}
-                {altLink && <span className="items-end">{altLink}</span>}
+                <div className="flex items-center gap-3">
+                  {altLink && <span>{altLink}</span>}
+                  <button
+                    type="button"
+                    onClick={() => setShowPin((prev) => !prev)}
+                    className="text-[11.5px] font-medium text-[#F58220] hover:text-[#d96a0f] hover:underline transition-colors cursor-pointer select-none"
+                  >
+                    {showPin ? "Hide" : "Show"}
+                  </button>
+                </div>
               </div>
             )}
-            <div className="relative">
+            <div className="relative w-full">
               <OTPInput
                 value={formatValue(value)}
-                onChange={(e, d) => {
-                  setFieldValue(name, e);
+                onChange={(otp) => {
+                  setFieldValue(name, otp);
                 }}
-                inputType="number"
                 numInputs={numInputs}
-                containerStyle="w-[100%]"
-                inputStyle={{
+                inputType={resolvedInputType}
+                containerStyle={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
                   width: "100%",
-                  height: "10vh",
-                  outline: "none",
-                  fontSize: "20px",
-                  appearance: "none",
-                  borderRadius: "4px",
-                  border: "1px solid #CDCDCD",
+                  margin: "0 auto",
                 }}
-                renderSeparator={
-                  <span>
-                    &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;
-                    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                  </span>
-                }
-                renderInput={(props) => (
+                inputStyle={{
+                  flex: "1 1 0",
+                  width: "100%",
+                  maxWidth: numInputs > 4 ? "46px" : "56px",
+                  minWidth: "34px",
+                  height: numInputs > 4 ? "48px" : "52px",
+                  fontSize: "19px",
+                  fontWeight: "600",
+                  color: "#1a1210",
+                  textAlign: "center",
+                  borderRadius: "10px",
+                  border: hasError ? "1.5px solid #ef4444" : "1.5px solid #d8d8db",
+                  backgroundColor: "#fafafa",
+                  outline: "none",
+                  transition: "all 0.15s ease-in-out",
+                  boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
+                }}
+                renderInput={(inputProps) => (
                   <input
-                    type="number"
-                    style={{
-                      marginBottom: "20px",
-                      width: "60%",
-                      marginLeft: "auto",
-                      marginRight: "auto",
-                    }}
-                    {...props}
+                    {...inputProps}
+                    className={`focus:!border-[#F58220] focus:!bg-white focus:ring-2 focus:ring-[#F58220]/20 ${className}`}
                   />
                 )}
+                renderSeparator={null}
               />
             </div>
-            {helpText && <p className="text-xs text-gray-400">{helpText}</p>}
+            {helpText && <p className="mt-1.5 text-xs text-gray-400">{helpText}</p>}
             {showError && (
               <ErrorMessage name={name}>
                 {(msg) => (
-                  <div className="text-xs flex items-center text-red opacity-80">
+                  <div className="mt-1.5 text-xs text-red-500 font-medium">
                     {msg}
                   </div>
                 )}
               </ErrorMessage>
             )}
-            {exError && (
-              <div className="text-xs flex items-center text-red-500 opacity-80">
+            {exError && !fieldError && (
+              <div className="mt-1.5 text-xs text-red-500 font-medium">
                 {exError}
               </div>
             )}

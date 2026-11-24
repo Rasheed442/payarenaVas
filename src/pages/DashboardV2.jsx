@@ -445,7 +445,7 @@ export default function DashboardV2() {
 
   return (
     <div
-      className="min-h-screen min-md:h-screen min-md:overflow-hidden bg-[#f6f3ee] p-3 pb-24 min-md:p-4 text-[13px] text-[#1a1210] flex flex-col min-md:flex-row gap-4"
+      className="min-h-screen min-md:h-screen min-md:overflow-hidden bg-[#f6f3ee] p-3 pb-16 min-md:p-4 min-md:pb-4 text-[13px] text-[#1a1210] flex flex-col min-md:flex-row gap-4 overflow-x-hidden max-w-full"
       style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}
     >
       {/* ===== Desktop Sidebar ===== */}
@@ -609,7 +609,7 @@ export default function DashboardV2() {
               placeholder="Search service, product and more"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[#8a817b]"
+              className="min-w-0 flex-1 bg-transparent text-[13px] placeholder:font-light outline-none placeholder:text-[#8a817b]"
             />
             <kbd className="rounded-md bg-[#f2f0ee] px-2 py-1 text-[10px] font-semibold text-[#8a817b] md:hidden">
               ⌘ K
@@ -701,19 +701,19 @@ export default function DashboardV2() {
         {activeView === "home" && (
           <div className="flex-1 min-h-0 flex flex-col min-md:overflow-hidden">
             {/* Greeting */}
-            <div className="shrink-0 mt-5 md:mt-4 flex flex-wrap items-end justify-between gap-3 md:gap-2.5">
+            <div className="shrink-0 mt-3 sm:mt-4 min-md:mt-5 flex flex-wrap items-start sm:items-end justify-between gap-3">
               <div>
-                <p className="flex items-center gap-1.5 text-[13px] md:text-[12.5px] text-[#8a817b]">
+                <p className="flex items-center gap-1.5 text-[12.5px] sm:text-[13px] text-[#8a817b]">
                   {getGreeting()} <FiSun size={13} className="text-[#f26a10]" />
                 </p>
-                <h1 className="mt-0.5 text-[26px] md:text-[22px] font-medium capitalise leading-tight tracking-tight">
+                <h1 className="mt-0.5 text-[22px] sm:text-[24px] min-md:text-[26px] font-medium capitalise leading-tight tracking-tight">
                   Welcome Back, {firstName}
                 </h1>
                 {error && (
                   <p className="mt-2 text-[12px] text-red-600">Failed to load dashboard data. Please refresh.</p>
                 )}
               </div>
-              <div className={`flex items-center gap-2 rounded-full px-4 py-2 md:px-3.5 md:py-1.5 text-[11.5px] md:text-[11px] font-light ${chip}`}>
+              <div className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-[11.5px] font-light ${chip}`}>
                 <FiShield size={12} className="text-[#f26a10]" />
                 Account: {balance?.accountNumber || "N/A"}
               </div>
@@ -724,7 +724,7 @@ export default function DashboardV2() {
               {/* Center scrollable column */}
               <div className="flex min-w-0 flex-col gap-4 min-md:h-full min-md:overflow-y-auto min-md:pr-2 min-md:pb-4 [scrollbar-width:thin] min-md:[&::-webkit-scrollbar]:w-1.5 min-md:[&::-webkit-scrollbar-thumb]:rounded-full min-md:[&::-webkit-scrollbar-thumb]:bg-[#1a1210]/15 min-md:hover:[&::-webkit-scrollbar-thumb]:bg-[#1a1210]/25">
                 {/* Wallet card */}
-                <section className="relative shrink-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#ff7a22] via-[#f56a10] to-[#e04e05] p-5 text-white shadow-[0_12px_30px_rgba(240,100,20,0.22)] md:p-6">
+                <section className="relative shrink-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#ff7a22] via-[#f56a10] to-[#e04e05] p-4 sm:p-5 text-white shadow-[0_12px_30px_rgba(240,100,20,0.22)] md:p-6">
                   {loading && (
                     <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#f56a10]/80">
                       <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/30 border-t-white" />
@@ -733,40 +733,40 @@ export default function DashboardV2() {
                   <span className="pointer-events-none absolute -right-8 -top-20 h-56 w-56 rounded-full bg-white/10" />
                   <span className="pointer-events-none absolute -bottom-32 left-[55%] h-64 w-64 rounded-full bg-white/10" />
 
-                  {/* Top row: balance left, card top right */}
-                  <div className="relative flex items-start justify-between gap-4">
+                  {/* Top row: balance and linked card */}
+                  <div className="relative flex flex-col min-md2:flex-row items-stretch min-md2:items-start justify-between gap-5 sm:gap-6 min-md2:gap-4">
                     {/* Left: balance */}
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => setBalanceVisible((v) => !v)}
                         aria-label={balanceVisible ? "Hide wallet balance" : "Show wallet balance"}
-                        className="flex items-center gap-2 text-[12.5px] text-white/85"
+                        className="flex items-center gap-2 text-[12px] sm:text-[12.5px] text-white/85"
                       >
-                        Wallet balanc
+                        Wallet balance
                         {balanceVisible ? <FiEye size={12} /> : <FiEyeOff size={12} />}
                       </button>
 
-                      <p className="my-6 text-[44px] sm:[30px] font-extrabold leading-none tracking-tight lg:text-[34px]">
+                      <p className="my-3 sm:my-4 min-md:my-6 text-[30px] sm:text-[36px] min-md:text-[42px] font-extrabold leading-none tracking-tight">
                         {balanceVisible ? (
                           <>
                             ₦{parseFloat(balance?.balance || balance?.currentBalance || 0).toLocaleString()}
-                            <span className="text-[18px] font-bold text-white/60 lg:text-[20px]">.00</span>
+                            <span className="text-[16px] sm:text-[18px] min-md:text-[20px] font-bold text-white/60">.00</span>
                           </>
                         ) : (
                           "₦••••••••"
                         )}
                       </p>
 
-                      <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-light">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[10.5px] sm:text-[11px] font-light">
                         <FiTrendingUp size={12} />
                         +₦{graphData?.weeklyGrowth || 0} This week
                       </span>
                     </div>
 
-                    {/* Right: linked card (slightly smaller) */}
-                    <div className="w-[240px] shrink-0 rounded-2xl border border-white/[0.06] bg-gradient-to-br from-[#1e120b] via-[#2b1810] to-[#3a2218] p-4 shadow-[0_10px_24px_rgba(0,0,0,0.32)] sm:w-[265px] md:w-[295px] xl:w-[330px] xl:p-5">
-                      <div className="flex min-h-[155px] flex-col justify-between gap-3 md:min-h-[165px] xl:min-h-[185px]">
+                    {/* Right: linked card */}
+                    <div className="w-full max-w-[340px] mx-auto min-md2:mx-0 min-md2:w-[280px] xl:w-[330px] shrink-0 rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#1e120b] via-[#2b1810] to-[#3a2218] p-4 shadow-[0_10px_24px_rgba(0,0,0,0.32)] xl:p-5">
+                      <div className="flex min-h-[150px] sm:min-h-[155px] min-md2:min-h-[165px] xl:min-h-[185px] flex-col justify-between gap-3">
                         {/* Top: label + brand */}
                         <div className="flex items-center justify-between">
                           <p className="text-[11px] font-medium text-white/50">Linked card</p>
@@ -777,8 +777,8 @@ export default function DashboardV2() {
 
                         {/* Middle: chip + number */}
                         <div>
-                          <div className="mb-3 h-8 w-11 rounded-md bg-gradient-to-br from-[#e8c76a] to-[#c9a23a] shadow-inner xl:h-9 xl:w-12" />
-                          <p className="flex items-center gap-2.5 whitespace-nowrap text-[14px] font-semibold tracking-[0.12em] md:text-[15px] xl:gap-3 xl:text-[17px]">
+                          <div className="mb-2.5 sm:mb-3 h-7 w-10 sm:h-8 sm:w-11 rounded-md bg-gradient-to-br from-[#e8c76a] to-[#c9a23a] shadow-inner xl:h-9 xl:w-12" />
+                          <p className="flex items-center gap-2 sm:gap-2.5 min-md2:gap-3 whitespace-nowrap text-[13px] sm:text-[14px] min-md2:text-[15px] xl:text-[17px] font-semibold tracking-[0.1em] sm:tracking-[0.12em]">
                             <span>••••</span>
                             <span>••••</span>
                             <span>••••</span>
@@ -790,13 +790,13 @@ export default function DashboardV2() {
                         <div className="flex items-end justify-between gap-3">
                           <div className="min-w-0">
                             <p className="text-[9px] uppercase tracking-wider text-white/40">Card holder</p>
-                            <p className="mt-0.5 truncate text-[12px] font-semibold text-white/80 xl:text-[13px]">
+                            <p className="mt-0.5 truncate text-[11.5px] sm:text-[12px] font-semibold text-white/80 xl:text-[13px]">
                               {balance?.accountName || fullName}
                             </p>
                           </div>
                           <div className="shrink-0 text-right">
                             <p className="text-[9px] uppercase tracking-wider text-white/40">Account</p>
-                            <p className="mt-0.5 text-[12px] font-semibold text-white/80 xl:text-[13px]">
+                            <p className="mt-0.5 text-[11.5px] sm:text-[12px] font-semibold text-white/80 xl:text-[13px]">
                               {balance?.accountNumber || "•••• •••• •••• 8888"}
                             </p>
                           </div>
@@ -806,7 +806,7 @@ export default function DashboardV2() {
                   </div>
 
                   {/* Actions */}
-                  <div className="relative mt-6 grid grid-cols-3 gap-2 md:gap-3">
+                  <div className="relative mt-5 sm:mt-6 grid grid-cols-3 gap-2 sm:gap-3">
                     <Link
                       to="/wallet"
                       state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
@@ -814,34 +814,31 @@ export default function DashboardV2() {
                         sessionStorage.setItem("fromDashboard", "true");
                         sessionStorage.setItem("returnTo", "/dashboard-v2");
                       }}
-                      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2 text-[12px] font-medium text-[#e04e05] hover:bg-white/90 md:text-[12.5px]"
+                      className="flex h-10 sm:h-11 min-w-0 items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-white px-1 sm:px-2 text-[11px] sm:text-[12px] min-md:text-[12.5px] font-medium text-[#e04e05] hover:bg-white/90"
                     >
-                      <FiPlus size={14} /> Add money
+                      <FiPlus size={14} className="shrink-0" />
+                      <span className="truncate">Add money</span>
                     </Link>
                     <Link
                       to="#"
-                      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-2 text-[12px] font-medium hover:bg-white/25 md:text-[12.5px]"
+                      className="flex h-10 sm:h-11 min-w-0 items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-1 sm:px-2 text-[11px] sm:text-[12px] min-md:text-[12.5px] font-medium hover:bg-white/25"
                     >
-                      <FiRepeat size={14} /> Transfer
+                      <FiRepeat size={14} className="shrink-0" />
+                      <span className="truncate">Transfer</span>
                     </Link>
                     <Link
                       to="#"
-                      className="flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-2 text-[12px] font-medium hover:bg-white/25 md:text-[12.5px]"
+                      className="flex h-10 sm:h-11 min-w-0 items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-1 sm:px-2 text-[11px] sm:text-[12px] min-md:text-[12.5px] font-medium hover:bg-white/25"
                     >
-                      <FiClock size={14} /> Transactions
+                      <FiClock size={14} className="shrink-0" />
+                      <span className="truncate">Transactions</span>
                     </Link>
                   </div>
                 </section>
 
                 {/* Quick actions */}
                 <section>
-                  {/* <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-[16px] font-medium">Quick actions</h2>
-                    <Link to="#" className="flex items-center gap-1 text-[12px] font-semibold text-[#e04e05] hover:underline">
-                      See all <FiArrowRight size={12} />
-                    </Link>
-                  </div> */}
-                  <div className="flex items-center gap-4 justify-center">
+                  <div className="grid grid-cols-5 gap-2 sm:gap-3 min-md:flex min-md:items-center min-md:justify-center min-md:gap-4">
                     {quickActions.map(({ label, icon: Icon, fg, bg, href, muted }) => (
                       <Link
                         key={label}
@@ -851,16 +848,16 @@ export default function DashboardV2() {
                           sessionStorage.setItem("fromDashboard", "true");
                           sessionStorage.setItem("returnTo", "/dashboard-v2");
                         }}
-                        className={`${card} flex flex-col items-center gap-2 px-10 py-6 text-[12px] font-medium transition-shadow hover:shadow-md ${muted ? "text-[#8a817b]" : ""
+                        className={`${card} flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-1 py-3 sm:px-3 sm:py-4 min-md:px-7 min-md2:px-9 min-md:py-5 text-[11px] sm:text-[11.5px] min-md:text-[12px] font-medium transition-shadow hover:shadow-md ${muted ? "text-[#8a817b]" : ""
                           }`}
                       >
                         <span
-                          className="flex h-11 w-11 items-center justify-center rounded-xl"
+                          className="flex h-9 w-9 sm:h-10 sm:w-10 min-md:h-11 min-md:w-11 items-center justify-center rounded-xl"
                           style={{ color: fg, backgroundColor: bg }}
                         >
-                          <Icon size={18} />
+                          <Icon size={17} />
                         </span>
-                        {label}
+                        <span className="truncate w-full text-center">{label}</span>
                       </Link>
                     ))}
                   </div>
@@ -977,10 +974,10 @@ export default function DashboardV2() {
                             <Icon size={16} />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-[13px] font-semibold">{title}</span>
+                            <span className="block truncate text-[12.5px] sm:text-[13px] font-semibold">{title}</span>
                             <span className="mt-0.5 block truncate text-[11px] text-[#8a817b]">{detail}</span>
                           </span>
-                          <span className={`shrink-0 text-[13px] font-semibold ${positive ? "text-[#0f9d63]" : ""}`}>
+                          <span className={`shrink-0 text-[12px] sm:text-[13px] font-semibold ${positive ? "text-[#0f9d63]" : ""}`}>
                             {amount}
                           </span>
                         </Link>

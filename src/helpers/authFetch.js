@@ -1,5 +1,5 @@
 const getAuthBaseUrl = () =>
-  (import.meta.env.VITE_AUTH_BASE_URL || "").trim().replace(/\/+$/, "");
+  (import.meta.env.VITE_AUTH_BASE_URL || "https://apimall.payarena.com/api/v1").trim().replace(/\/+$/, "");
 
 // Deduplicate concurrent refresh attempts
 let refreshPromise = null;

@@ -1,4 +1,30 @@
 import axios from "axios";
+import { refreshAccessToken } from "./authFetch";
+
+export const attachRefreshInterceptor = (instance) => {
+  instance.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      const originalRequest = error.config;
+      if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+        originalRequest._retry = true;
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          const newToken = localStorage.getItem("token") || localStorage.getItem("mall-token");
+          if (newToken) {
+            originalRequest.headers = {
+              ...(originalRequest.headers || {}),
+              Authorization: `Bearer ${newToken}`,
+            };
+          }
+          return instance(originalRequest);
+        }
+      }
+      return Promise.reject(error);
+    }
+  );
+  return instance;
+};
 
 const http = () => {
   let options = {
@@ -9,10 +35,11 @@ const http = () => {
       "Access-Control-Allow-Origin": "*",
     },
   };
-  if (localStorage.getItem("token")) {
-    options.headers.Authorization = `Bearer ${localStorage.getItem("token")}`;
+  const token = localStorage.getItem("token") || localStorage.getItem("mall-token");
+  if (token) {
+    options.headers.Authorization = `Bearer ${token}`;
   }
-  return axios.create(options);
+  return attachRefreshInterceptor(axios.create(options));
 };
 
 export default http;

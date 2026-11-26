@@ -4,7 +4,7 @@ const getAuthBaseUrl = () =>
 // Deduplicate concurrent refresh attempts
 let refreshPromise = null;
 
-const refreshAccessToken = async () => {
+export const refreshAccessToken = async () => {
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {

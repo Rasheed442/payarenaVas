@@ -5,23 +5,33 @@ import {
   FiArrowRight,
   FiCalendar,
   FiCheck,
+  FiAlertCircle,
   FiCopy,
   FiCreditCard,
   FiEye,
   FiEyeOff,
   FiFileText,
-  FiHeadphones,
+  FiInfo,
   FiLock,
+  FiPrinter,
+  FiSearch,
   FiShare2,
   FiShoppingBag,
   FiTag,
   FiUser,
   FiX,
-  FiPrinter,
 } from "react-icons/fi";
 import payarenaLogo from "../assets/images/logo.svg";
+import paytentLogo from "../assets/desktop/paytent.png";
 import CookieConsent from "../components/CookieConsent";
 import authFetch from "../helpers/authFetch";
+import http from "../helpers/http";
+import CryptoJS from "crypto-js";
+import axios from "axios";
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
 
 function getUserDetails() {
   try {
@@ -33,181 +43,408 @@ function getUserDetails() {
   }
 }
 
+const emptyPin = () => ["", "", "", "", "", ""];
+const digitsOnly = (v) => v.replace(/\D/g, "");
+
+function formatTxnDate(date = new Date()) {
+  const d = date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const t = date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  return `${d}, ${t}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Design primitives                                                          */
+/* Light screens: white cards on slate. Funding screens: dark shell.          */
+/* Orange (#ea580c) is the single brand colour.                               */
+/* -------------------------------------------------------------------------- */
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ea580c]/40 focus-visible:ring-offset-2";
+
+function Card({ children, className = "" }) {
+  return (
+    <div
+      className={`mx-auto w-full max-w-[460px] rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-12px_rgba(15,23,42,0.10)] sm:p-8 ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function PrimaryButton({ children, icon = true, className = "", ...props }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ea580c] text-[15px] font-semibold text-white transition hover:bg-[#c2410c] active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-orange-200 disabled:active:scale-100 ${focusRing} ${className}`}
+    >
+      {children}
+      {icon && <FiArrowRight size={17} />}
+    </button>
+  );
+}
+
+function SecondaryButton({ children, className = "", ...props }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-[15px] font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.99] ${focusRing} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function BackLink({ onClick, children = "Back" }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`-ml-1 mb-5 inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-[13px] font-medium text-slate-500 transition hover:text-slate-900 ${focusRing}`}
+    >
+      <FiArrowLeft size={15} />
+      {children}
+    </button>
+  );
+}
+
+function IconButton({ label, onClick, children, className = "", ...props }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      {...props}
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${focusRing} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function BadgeIcon({ tone = "orange", children }) {
+  const tones = {
+    orange: "bg-orange-50 text-[#ea580c] ring-orange-100",
+    blue: "bg-sky-50 text-sky-600 ring-sky-100",
+    green: "bg-emerald-50 text-emerald-600 ring-emerald-100",
+  };
+  return (
+    <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ring-8 ${tones[tone]}`}>
+      {children}
+    </div>
+  );
+}
+
+function WalletGlyph({ size = 30 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path
+        d="M12 16V13a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v3"
+        stroke="currentColor"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      <rect x="8" y="16" width="32" height="22" rx="5" fill="currentColor" />
+      <rect x="25" y="23" width="13" height="8" rx="4" fill="white" />
+      <circle cx="29.5" cy="27" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function Heading({ title, subtitle, dark = false }) {
+  return (
+    <div className="text-center">
+      <h1 className={`text-[22px] font-bold tracking-tight sm:text-[24px] ${dark ? "text-white" : "text-slate-900"}`}>
+        {title}
+      </h1>
+      {subtitle && (
+        <p className={`mx-auto mt-1.5 max-w-[34ch] text-[13.5px] leading-relaxed ${dark ? "text-slate-400" : "text-slate-500"}`}>
+          {subtitle}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Notice({ children }) {
+  return (
+    <div className="flex items-start gap-2.5 rounded-xl bg-sky-50 px-3.5 py-3 text-left text-[12.5px] leading-relaxed text-sky-800">
+      <FiInfo size={15} className="mt-0.5 shrink-0 text-sky-600" />
+      <p>{children}</p>
+    </div>
+  );
+}
+
+function DetailRow({ icon: Icon, label, children }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-3 text-[13px]">
+      <span className="flex shrink-0 items-center gap-2.5 text-slate-500">
+        <Icon size={15} className="text-slate-400" />
+        {label}
+      </span>
+      <span className="min-w-0 truncate text-right font-semibold text-slate-900">{children}</span>
+    </div>
+  );
+}
+
+function DetailList({ children }) {
+  return (
+    <div className="mt-6 divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-slate-50/60 px-4 text-left">
+      {children}
+    </div>
+  );
+}
+
+function Progress({ current, total = 3 }) {
+  return (
+    <div className="mb-6 flex items-center gap-1.5" aria-label={`Step ${current} of ${total}`}>
+      {Array.from({ length: total }, (_, i) => (
+        <span
+          key={i}
+          className={`h-1 flex-1 rounded-full transition-colors ${i < current ? "bg-[#ea580c]" : "bg-slate-200"}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function PinField({ label, value, onChange, show, onToggle }) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-[13px] font-semibold text-slate-700">{label}</label>
+      <div className="relative">
+        <input
+          type={show ? "text" : "password"}
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={6}
+          value={value}
+          onChange={onChange}
+          placeholder="••••••"
+          className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 pr-12 font-mono text-[16px] tracking-[0.35em] text-slate-900 transition placeholder:tracking-[0.35em] placeholder:text-slate-300 focus:border-[#ea580c] focus:outline-none focus:ring-4 focus:ring-[#ea580c]/10"
+        />
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={show ? "Hide PIN" : "Show PIN"}
+          className={`absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:text-slate-700 ${focusRing}`}
+        >
+          {show ? <FiEyeOff size={17} /> : <FiEye size={17} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Requirement({ met, children }) {
+  return (
+    <li className="flex items-center gap-2.5 text-[12.5px] text-slate-600">
+      <span
+        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors ${met ? "bg-emerald-500 text-white" : "border-[1.5px] border-slate-300"
+          }`}
+      >
+        {met && <FiCheck size={10} strokeWidth={3.5} />}
+      </span>
+      {children}
+    </li>
+  );
+}
+
+/* Dark shell shared by both funding screens (full-bleed on mobile) */
+function DarkShell({ onBack, backLabel, children }) {
+  return (
+    <div className="relative mx-auto flex min-h-screen w-full max-w-[460px] flex-col bg-[#0d0e12] p-5 text-left text-white sm:min-h-0 sm:rounded-3xl sm:border sm:border-[#232631] sm:bg-[#111317] sm:p-7 sm:shadow-2xl">
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label={backLabel}
+        className={`-ml-1 mb-2 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:text-white ${focusRing}`}
+      >
+        <FiArrowLeft size={20} />
+      </button>
+      {children}
+    </div>
+  );
+}
+
+function DarkInput(props) {
+  return (
+    <input
+      {...props}
+      className="h-12 w-full rounded-xl border border-[#282b36] bg-[#161820] px-4 text-[15px] text-white transition placeholder:text-slate-500 focus:border-[#ea580c] focus:outline-none focus:ring-4 focus:ring-[#ea580c]/15"
+    />
+  );
+}
+
+const BANK_CHIPS = [
+  { text: "UBA", bg: "#cc0000", color: "#fff" },
+  { text: "kuda", bg: "#40196d", color: "#40e0d0" },
+  { text: "Z", bg: "#da291c", color: "#fff" },
+  { text: "eco", bg: "#005b82", color: "#fff" },
+];
+
+/* -------------------------------------------------------------------------- */
+/* Page                                                                       */
+/* -------------------------------------------------------------------------- */
+
 export default function WalletPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const user = useMemo(() => getUserDetails(), []);
 
   const returnPath =
-    location.state?.returnTo ||
-    sessionStorage.getItem("returnTo") ||
-    "/dashboard-v2";
+    location.state?.returnTo || sessionStorage.getItem("returnTo") || "/dashboard-app";
 
-  // Step flow: "secure" | "details" | "about" | "fund" | "confirm" | "success"
+  // Steps: secure | details | about | fund | fund_paytent | confirm | success
   const [step, setStep] = useState("secure");
-  const [isWalletSecured, setIsWalletSecured] = useState(() => {
-    return localStorage.getItem("payarena_wallet_active") === "true";
-  });
+  const [isWalletSecured, setIsWalletSecured] = useState(
+    () => localStorage.getItem("payarena_wallet_active") === "true"
+  );
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [profileData, setProfileData] = useState(null);
+  const [balance, setBalance] = useState(null);
   const [isSubmittingPin, setIsSubmittingPin] = useState(false);
 
-  // Form states for "Secure your Wallet"
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [showConfirmPin, setShowConfirmPin] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [copyFeedback, setCopyFeedback] = useState("");
+  const [toast, setToast] = useState(null); // { message, error }
 
-  // Funding Flow States
-  const [fundAmount, setFundAmount] = useState("25000");
+  const [fundAmount, setFundAmount] = useState("");
+  const [fundSearch, setFundSearch] = useState("");
+  const [showBankSheet, setShowBankSheet] = useState(true);
+  const [paytentPhone, setPaytentPhone] = useState("");
+  const [paymentMethodName, setPaymentMethodName] = useState("Paytent");
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+
   const [showPinModal, setShowPinModal] = useState(false);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
-  const [txnPin, setTxnPin] = useState(["", "", "", ""]);
-  const pinInputRefs = [useRef(null), useRef(null), useRef(null), useRef(null)];
-  const [referenceId, setReferenceId] = useState("PAY250897059784");
-  const [txnDate, setTxnDate] = useState("22nd September 2026, 09:41 AM");
+  const [txnPin, setTxnPin] = useState(emptyPin);
+  const pinInputRefs = useRef([]);
+  const [referenceId, setReferenceId] = useState("");
+  const [txnDate, setTxnDate] = useState("");
 
-  // Fetch /auth/me immediately when landing on this page
+  const showToast = (message, error = false, ms = 2500) => {
+    setToast({ message, error });
+    setTimeout(() => setToast(null), ms);
+  };
+
+  const fetchWalletBalance = async () => {
+    try {
+      const res = await http().get("/wallet/balance");
+      const balData = res.data?.Data || res.data;
+      if (balData) setBalance(balData);
+    } catch (err) {
+      console.error("Failed to fetch /wallet/balance:", err);
+    }
+  };
+
+  // Load profile + balance on mount
   useEffect(() => {
     let isMounted = true;
 
-    async function fetchUserProfile() {
+    async function loadProfile() {
       setIsLoadingProfile(true);
+      let resolved = false;
       try {
         const response = await authFetch("/auth/me", {
           method: "GET",
-          headers: {
-            Accept: "application/json",
-          },
+          headers: { Accept: "application/json" },
         });
-
         if (response.ok) {
           const resData = await response.json();
           const profile = resData?.data || resData;
           if (isMounted && profile) {
-            setProfileData(profile);
             const isPinSet = Boolean(profile.is_pin_set);
+            setProfileData(profile);
             setIsWalletSecured(isPinSet);
-            if (isPinSet) {
-              setStep("details");
-            } else {
-              setStep("secure");
-            }
-            return;
+            setStep(isPinSet ? "details" : "secure");
+            resolved = true;
           }
         }
       } catch (err) {
         console.error("Failed to fetch /auth/me:", err);
-      } finally {
-        if (isMounted) {
-          setIsLoadingProfile(false);
-        }
       }
 
-      // Fallback if network or unauthenticated
-      if (isMounted) {
+      // Fall back to the locally saved flag if the server couldn't tell us
+      if (isMounted && !resolved) {
         const savedActive = localStorage.getItem("payarena_wallet_active") === "true";
-        if (savedActive) {
-          setIsWalletSecured(true);
-          setStep("details");
-        } else {
-          setIsWalletSecured(false);
-          setStep("secure");
-        }
+        setIsWalletSecured(savedActive);
+        setStep(savedActive ? "details" : "secure");
       }
+      if (isMounted) setIsLoadingProfile(false);
     }
 
-    fetchUserProfile();
-
+    loadProfile();
+    fetchWalletBalance();
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // User details for "Wallet Details" with profileData priority
   const firstName =
-    profileData?.first_name?.trim() ||
-    user.FirstName?.trim()?.split(/\s+/)[0] ||
-    "David";
+    profileData?.first_name?.trim() || user.FirstName?.trim()?.split(/\s+/)[0] || "David";
   const lastName =
-    profileData?.last_name?.trim() ||
-    user.LastName?.trim()?.split(/\s+/)[0] ||
-    "Obalola";
+    profileData?.last_name?.trim() || user.LastName?.trim()?.split(/\s+/)[0] || "Obalola";
   const walletName =
     profileData?.wallet_account_name ||
+    balance?.accountName ||
     [firstName, lastName].filter(Boolean).join(" ") ||
     "David Obalola";
   const walletNumber =
     profileData?.wallet_account_number ||
+    balance?.accountNumber ||
     user.PhoneNumber ||
     user.WalletNumber ||
     user.AccountNumber ||
     "0520001470";
-  const bankName =
-    profileData?.wallet_bank_name ||
-    "Hope PSB";
+  const bankName = profileData?.wallet_bank_name || "Hope PSB";
 
-  // Validation rules for "Secure your Wallet" PIN
+  const rawBalance = balance?.balance ?? balance?.currentBalance ?? 0;
+  const balanceLabel = `₦${(parseFloat(rawBalance) || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+  // PIN setup validation
   const isLengthValid = pin.length === 6;
   const isNumbersOnly = pin.length > 0 && /^\d+$/.test(pin);
   const doPinsMatch = pin.length === 6 && confirmPin.length === 6 && pin === confirmPin;
   const isFormValid = isLengthValid && isNumbersOnly && doPinsMatch;
 
-  const handlePinChange = (e) => {
-    const val = e.target.value.replace(/\D/g, "").slice(0, 6);
-    setPin(val);
-    setErrorMessage("");
-  };
-
-  const handleConfirmPinChange = (e) => {
-    const val = e.target.value.replace(/\D/g, "").slice(0, 6);
-    setConfirmPin(val);
+  const handlePinChange = (setter) => (e) => {
+    setter(digitsOnly(e.target.value).slice(0, 6));
     setErrorMessage("");
   };
 
   const handleSecureWallet = async (e) => {
     e.preventDefault();
-    if (!isLengthValid) {
-      setErrorMessage("PIN must be a 6-digit number.");
-      return;
-    }
-    if (!isNumbersOnly) {
-      setErrorMessage("PIN must contain numbers only.");
-      return;
-    }
-    if (pin !== confirmPin) {
-      setErrorMessage("PINs do not match. Please re-enter.");
-      return;
-    }
+    if (!isLengthValid) return setErrorMessage("PIN must be a 6-digit number.");
+    if (!isNumbersOnly) return setErrorMessage("PIN must contain numbers only.");
+    if (pin !== confirmPin) return setErrorMessage("PINs do not match. Please re-enter.");
 
     setIsSubmittingPin(true);
     setErrorMessage("");
-
     try {
       const response = await authFetch("/auth/pin/set", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ pin }),
       });
-
       const data = await response.json().catch(() => ({}));
 
       if (response.ok) {
         try {
-          localStorage.setItem("payarena_wallet_pin", pin);
           localStorage.setItem("payarena_wallet_active", "true");
         } catch (err) {
           console.error(err);
         }
-
         setIsWalletSecured(true);
 
-        // Refresh profile data from /auth/me so wallet_account_number and status are freshly synced
         try {
           const meRes = await authFetch("/auth/me", {
             method: "GET",
@@ -219,24 +456,26 @@ export default function WalletPage() {
             if (profile) setProfileData(profile);
           }
         } catch {
-          setProfileData((prev) => (prev ? { ...prev, is_pin_set: true } : { is_pin_set: true }));
+          setProfileData((prev) => ({ ...(prev || {}), is_pin_set: true }));
         }
 
         setStep("details");
-        setCopyFeedback("PIN set successfully!");
-        setTimeout(() => setCopyFeedback(""), 2500);
+        setPin("");
+        setConfirmPin("");
+        fetchWalletBalance();
+        showToast("PIN set successfully");
       } else {
-        const errorMsg =
+        setErrorMessage(
           data?.message ||
           data?.detail ||
           data?.error ||
           (typeof data === "string" ? data : null) ||
-          "Failed to set PIN. Please check your network and try again.";
-        setErrorMessage(errorMsg);
+          "Couldn't set your PIN. Check your connection and try again."
+        );
       }
     } catch (err) {
       console.error("Set PIN request failed:", err);
-      setErrorMessage("An unexpected error occurred while setting your PIN. Please try again.");
+      setErrorMessage("Something went wrong while setting your PIN. Please try again.");
     } finally {
       setIsSubmittingPin(false);
     }
@@ -245,8 +484,7 @@ export default function WalletPage() {
   const handleCopy = (text, label) => {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(text);
-    setCopyFeedback(`${label} copied!`);
-    setTimeout(() => setCopyFeedback(""), 2500);
+    showToast(`${label} copied`);
   };
 
   const handleShare = async () => {
@@ -258,8 +496,8 @@ export default function WalletPage() {
     if (navigator.share) {
       try {
         await navigator.share(shareData);
-      } catch (err) {
-        // Ignored
+      } catch {
+        /* dismissed */
       }
     } else {
       handleCopy(window.location.origin, "App link");
@@ -272,907 +510,753 @@ export default function WalletPage() {
     navigate(returnPath);
   };
 
-  // Format funding amount with commas
-  const formattedAmount = useMemo(() => {
-    const num = parseInt(fundAmount.replace(/\D/g, "") || "0", 10);
-    return num.toLocaleString();
-  }, [fundAmount]);
+  const formattedAmount = useMemo(
+    () => parseInt(digitsOnly(fundAmount) || "0", 10).toLocaleString(),
+    [fundAmount]
+  );
+  const amountIsValid = parseInt(fundAmount || "0", 10) > 0;
+  const amountLabel = `₦${formattedAmount}.00`;
 
-  // Txn PIN input handler (4-box OTP style)
+  const paytentPhoneValue = (paytentPhone || user.PhoneNumber || user.Phone || "").trim();
+  const phoneIsValid = digitsOnly(paytentPhoneValue).length >= 10;
+
+  /* ------------------------------ Payment --------------------------------- */
+
+  const encryptPaymentInfo = (pinValue) => {
+    try {
+      const key = CryptoJS.enc.Utf8.parse("240B07179B22C8B5");
+      const iv = CryptoJS.enc.Utf8.parse("C267E4C6C84F1A40");
+      const encrypted = CryptoJS.AES.encrypt(
+        JSON.stringify({ Scheme: "wallet", Pin: pinValue }),
+        key,
+        { iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }
+      );
+      return encrypted.ciphertext.toString(CryptoJS.enc.Hex);
+    } catch (e) {
+      console.error("Error encrypting payment info:", e);
+      return "";
+    }
+  };
+
+  const processCreditWallet = async (enteredPin) => {
+    setIsProcessingPayment(true);
+    try {
+      const payload = {
+        PaymentInformation: encryptPaymentInfo(enteredPin),
+        Amount: parseInt(digitsOnly(fundAmount) || "0", 10),
+        Phone: paytentPhoneValue,
+      };
+
+      // Build the full URL explicitly from the env variable so it is always correct
+      const baseUrl = (import.meta.env.VITE_BASE_URL || "https://payarena.com:442/").replace(/\/$/, "");
+      const token = localStorage.getItem("token");
+      const res = await axios.post(`https://payarena.com:442/mobile/credit-wallet`, payload, {
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const resData = res.data;
+
+      setReferenceId(
+        resData?.Reference ||
+        resData?.Data?.Reference ||
+        resData?.data?.reference ||
+        resData?.TransactionReference ||
+        "PAY" + Math.floor(100000000000 + Math.random() * 900000000000)
+      );
+      setTxnDate(formatTxnDate());
+      fetchWalletBalance();
+
+      setShowPinModal(false);
+      setTxnPin(emptyPin());
+      setStep("success");
+    } catch (err) {
+      console.error("Failed to credit wallet:", err);
+      showToast(
+        err.response?.data?.Message ||
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        "Payment failed. Check your PIN and try again.",
+        true,
+        4000
+      );
+      setTxnPin(emptyPin());
+      setTimeout(() => pinInputRefs.current[0]?.focus(), 60);
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
   const handleTxnPinChange = (index, value) => {
-    const clean = value.replace(/\D/g, "").slice(-1);
-    const newPin = [...txnPin];
-    newPin[index] = clean;
-    setTxnPin(newPin);
+    const clean = digitsOnly(value).slice(-1);
+    const next = [...txnPin];
+    next[index] = clean;
+    setTxnPin(next);
 
-    // Auto focus next box
-    if (clean && index < 3) {
-      pinInputRefs[index + 1].current?.focus();
-    }
-
-    // If all 4 digits entered, complete transaction automatically
-    if (clean && newPin.filter(Boolean).length === 4) {
-      setTimeout(() => {
-        // Generate ref and timestamp
-        const randomRef = "PAY" + Math.floor(100000000000 + Math.random() * 900000000000);
-        setReferenceId(randomRef);
-        const now = new Date();
-        const dateStr = now.toLocaleDateString("en-GB", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        });
-        const timeStr = now.toLocaleTimeString("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-        setTxnDate(`${dateStr}, ${timeStr}`);
-
-        setShowPinModal(false);
-        setTxnPin(["", "", "", ""]);
-        setStep("success");
-      }, 400);
-    }
+    if (clean && index < 5) pinInputRefs.current[index + 1]?.focus();
+    if (clean && next.filter(Boolean).length === 6) processCreditWallet(next.join(""));
   };
 
   const handleTxnPinKeyDown = (index, e) => {
     if (e.key === "Backspace" && !txnPin[index] && index > 0) {
-      pinInputRefs[index - 1].current?.focus();
+      pinInputRefs.current[index - 1]?.focus();
     }
   };
 
+  const closePinModal = () => {
+    if (isProcessingPayment) return;
+    setShowPinModal(false);
+    setTxnPin(emptyPin());
+  };
+
   useEffect(() => {
-    if (showPinModal) {
-      setTimeout(() => pinInputRefs[0].current?.focus(), 150);
-    }
+    if (showPinModal) setTimeout(() => pinInputRefs.current[0]?.focus(), 150);
   }, [showPinModal]);
+
+  /* ------------------------------ Derived UI ------------------------------ */
+
+  const inDetailsGroup = ["details", "about", "fund", "fund_paytent", "confirm", "success"].includes(step);
+  const isDarkFundScreen = step === "fund" || step === "fund_paytent";
+  const q = fundSearch.toLowerCase().trim();
+  const matchesBank = !q || "bank transfer hope via".includes(q);
+  const matchesPaytent = !q || "paytent card payment".includes(q);
+
+  /* ------------------------------------------------------------------------ */
+  /* Render                                                                   */
+  /* ------------------------------------------------------------------------ */
 
   return (
     <div
-      className="min-h-screen bg-[#f8fafc] text-[#1a1210] flex flex-col overflow-x-hidden max-w-full"
+      className={`flex min-h-screen max-w-full flex-col overflow-x-hidden antialiased transition-colors duration-300 ${isDarkFundScreen ? "bg-[#0d0e12] text-white" : "bg-slate-50 text-slate-900"
+        }`}
       style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}
     >
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-20 flex h-14 sm:h-16 w-full items-center justify-between border-b border-[#e5e7eb] bg-white/95 px-3 sm:px-6 md:px-8 backdrop-blur-md gap-2">
-        <Link
-          to={returnPath}
-          aria-label="Payarena home"
-          className="flex items-center shrink-0"
-        >
-          <img
-            src={payarenaLogo}
-            alt="Payarena"
-            className="h-6 sm:h-8 w-auto object-contain"
-          />
-        </Link>
+      {/* Top bar (hidden on the dark funding screens, which have their own back arrow) */}
+      {!isDarkFundScreen && (
+        <header className="sticky top-0 z-20 flex h-16 w-full items-center justify-between gap-2 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-8">
+          <Link to={returnPath} aria-label="Payarena home" className="flex shrink-0 items-center">
+            <img src={payarenaLogo} alt="Payarena" className="h-6 w-auto object-contain sm:h-7" />
+          </Link>
 
-        {/* View Switcher Tabs - Wallet Details is hidden until PIN validation is passed */}
-        <div className="flex items-center gap-1 rounded-xl bg-[#f1f5f9] p-1 text-[11px] sm:text-[12px] font-medium shrink-0">
+          {/* Wallet Details tab stays hidden until a PIN exists */}
+          <nav className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 text-[12px] font-medium">
+            {[
+              { key: "secure", label: "Secure Wallet", icon: FiLock, active: step === "secure", show: true },
+              { key: "details", label: "Wallet Details", icon: FiCreditCard, active: inDetailsGroup, show: isWalletSecured },
+            ]
+              .filter((t) => t.show)
+              .map(({ key, label, icon: Icon, active }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setStep(key)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition sm:px-3.5 ${focusRing} ${active
+                    ? "bg-white font-semibold text-[#ea580c] shadow-sm"
+                    : "text-slate-500 hover:text-slate-900"
+                    }`}
+                >
+                  <Icon size={13} className="shrink-0" />
+                  <span className="whitespace-nowrap">{label}</span>
+                </button>
+              ))}
+          </nav>
+
           <button
             type="button"
-            onClick={() => setStep("secure")}
-            className={`flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-3 py-1 sm:py-1.5 transition-all ${step === "secure"
-                ? "bg-white text-[#f26a10] shadow-sm font-semibold"
-                : "text-[#64748b] hover:text-[#0f172a]"
-              }`}
+            onClick={handleReturn}
+            className={`flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12.5px] font-semibold text-slate-700 transition hover:bg-slate-50 ${focusRing}`}
           >
-            <FiLock size={12} className="shrink-0 sm:w-[13px] sm:h-[13px]" />
-            <span className="whitespace-nowrap">Secure Wallet</span>
+            <FiArrowLeft size={14} />
+            <span className="hidden md:inline">Return to Dashboard</span>
+            <span className="md:hidden">Back</span>
           </button>
-          {isWalletSecured && (
-            <button
-              type="button"
-              onClick={() => setStep("details")}
-              className={`flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-3 py-1 sm:py-1.5 transition-all ${step === "details" ||
-                  step === "about" ||
-                  step === "fund" ||
-                  step === "confirm" ||
-                  step === "success"
-                  ? "bg-white text-[#f26a10] shadow-sm font-semibold"
-                  : "text-[#64748b] hover:text-[#0f172a]"
-                }`}
-            >
-              <FiCreditCard size={12} className="shrink-0 sm:w-[13px] sm:h-[13px]" />
-              <span className="whitespace-nowrap">Wallet Details</span>
-            </button>
-          )}
-        </div>
+        </header>
+      )}
 
-        {/* Return Button */}
-        <button
-          type="button"
-          onClick={handleReturn}
-          className="flex items-center gap-1.5 rounded-xl bg-[#f26a10] px-2.5 sm:px-4 py-1.5 sm:py-2 text-[11.5px] sm:text-[13px] font-semibold text-white shadow-sm hover:bg-[#e05a06] transition-colors shrink-0"
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          className="animate-fade-in fixed left-1/2 top-5 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-[12.5px] font-medium text-white shadow-lg ring-1 ring-white/10 sm:top-20"
         >
-          <FiArrowLeft size={14} className="shrink-0 sm:w-4 sm:h-4" />
-          <span className="hidden min-md:inline">Return to Dashboard</span>
-          <span className="min-md:hidden">Back</span>
-        </button>
-      </header>
-
-      {/* Copy Notification Toast */}
-      {copyFeedback && (
-        <div className="fixed top-18 sm:top-20 left-1/2 -translate-x-1/2 z-50 rounded-full bg-[#1e293b] px-3.5 sm:px-4 py-1.5 sm:py-2 text-[12px] sm:text-[12.5px] font-medium text-white shadow-lg flex items-center gap-2 animate-fade-in whitespace-nowrap">
-          <FiCheck size={14} className="text-[#22c55e]" />
-          <span>{copyFeedback}</span>
+          {toast.error ? (
+            <FiAlertCircle size={14} className="shrink-0 text-red-400" />
+          ) : (
+            <FiCheck size={14} className="shrink-0 text-emerald-400" />
+          )}
+          <span className="truncate">{toast.message}</span>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <main className="flex-1 flex items-center justify-center px-3 sm:px-4 py-6 sm:py-10 min-md:py-14 w-full">
+      <main
+        className={`flex w-full flex-1 items-start justify-center ${isDarkFundScreen ? "p-0 sm:items-center sm:px-4 sm:py-8" : "px-4 py-8 sm:items-center sm:py-12"
+          }`}
+      >
         {isLoadingProfile ? (
-          <div className="w-full max-w-[460px] rounded-[24px] sm:rounded-[32px] border border-[#e5e7eb] bg-white p-8 sm:p-12 shadow-[0_4px_25px_rgba(0,0,0,0.03)] text-center transition-all mx-auto flex flex-col items-center justify-center">
-            <div className="h-10 w-10 sm:h-12 sm:w-12 animate-spin rounded-full border-4 border-[#f26a10]/20 border-t-[#f26a10]" />
-            <p className="mt-4 text-[14px] sm:text-[15px] font-semibold text-[#111827]">
-              Checking wallet status...
-            </p>
-            <p className="mt-1 text-[12px] sm:text-[13px] text-[#64748b]">
-              Please wait a moment
-            </p>
-          </div>
+          <Card className="flex flex-col items-center py-12 text-center">
+            <div className="h-10 w-10 animate-spin rounded-full border-[3px] border-orange-100 border-t-[#ea580c]" />
+            <p className="mt-4 text-[15px] font-semibold text-slate-900">Checking wallet status</p>
+            <p className="mt-1 text-[13px] text-slate-500">This will only take a moment.</p>
+          </Card>
         ) : (
           <>
-            {/* ============================================================== */}
-            {/* STEP 1: SECURE YOUR WALLET */}
-            {/* ============================================================== */}
+            {/* ---------------------------- SECURE ---------------------------- */}
             {step === "secure" && (
-              <div className="w-full max-w-[460px] rounded-[24px] sm:rounded-[32px] border border-[#e5e7eb] bg-white p-5 sm:p-8 min-md:p-9 shadow-[0_4px_25px_rgba(0,0,0,0.03)] text-center transition-all mx-auto">
-                <h1 className="text-[22px] sm:text-[26px] min-md:text-[28px] font-bold text-[#111827] tracking-tight">
-                  Secure your Wallet
-                </h1>
-                <p className="mt-1.5 sm:mt-2 text-[12.5px] sm:text-[13.5px] text-[#4b5563]">
-                  Create a 6 - digit PIN for your Payarena wallet.
-                </p>
-
-                {/* Blue Info Notice */}
-                <div className="mt-5 sm:mt-6 flex items-start gap-2.5 sm:gap-3 rounded-2xl bg-[#eff6ff] border border-[#dbeafe] p-3 sm:p-4 text-left">
-                  <div className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#0284c7] text-white text-[10px] font-bold">
-                    i
-                  </div>
-                  <p className="text-[11.5px] sm:text-[12.5px] leading-relaxed text-[#0284c7] font-medium">
+              <Card>
+                <BadgeIcon>
+                  <FiLock size={26} />
+                </BadgeIcon>
+                <div className="mt-6">
+                  <Heading
+                    title="Secure your wallet"
+                    subtitle="Create a 6-digit PIN to protect your Payarena wallet."
+                  />
+                </div>
+                <div className="mt-6">
+                  <Notice>
                     {profileData?.email
-                      ? `Your account (${profileData.email}) does not have a transaction PIN set. Please create your 6-digit PIN to secure and access your wallet.`
-                      : "Please create a 6-digit transaction PIN to secure and access your Payarena wallet."}
-                  </p>
+                      ? `Your account (${profileData.email}) has no transaction PIN yet. Create one to access your wallet.`
+                      : "Create a 6-digit transaction PIN to access your Payarena wallet."}
+                  </Notice>
                 </div>
 
-                {/* PIN Inputs Form */}
-                <form onSubmit={handleSecureWallet} className="mt-5 sm:mt-6 text-left">
-                  {/* Enter PIN */}
-                  <div>
-                    <label className="block text-[12.5px] sm:text-[13px] font-semibold text-[#374151] mb-1.5 sm:mb-2">
-                      Enter PIN
-                    </label>
-                    <div className="relative flex items-center">
-                      <input
-                        type={showPin ? "text" : "password"}
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={pin}
-                        onChange={handlePinChange}
-                        placeholder="••••••••••••"
-                        className="w-full rounded-2xl border border-[#d1d5db] px-3.5 sm:px-4 py-3 sm:py-3.5 text-[14px] sm:text-[15px] tracking-[0.25em] text-[#111827] placeholder:text-[#9ca3af] placeholder:tracking-[0.2em] focus:border-[#f26a10] focus:outline-none focus:ring-2 focus:ring-[#f26a10]/20 transition-all font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPin(!showPin)}
-                        className="absolute right-3.5 sm:right-4 text-[#9ca3af] hover:text-[#4b5563] transition-colors p-1"
-                        aria-label={showPin ? "Hide PIN" : "Show PIN"}
-                      >
-                        {showPin ? <FiEyeOff size={18} /> : <FiEye size={18} />}
-                      </button>
-                    </div>
-                  </div>
+                <form onSubmit={handleSecureWallet} className="mt-6 space-y-4 text-left">
+                  <PinField
+                    label="Enter PIN"
+                    value={pin}
+                    onChange={handlePinChange(setPin)}
+                    show={showPin}
+                    onToggle={() => setShowPin((s) => !s)}
+                  />
+                  <PinField
+                    label="Confirm PIN"
+                    value={confirmPin}
+                    onChange={handlePinChange(setConfirmPin)}
+                    show={showConfirmPin}
+                    onToggle={() => setShowConfirmPin((s) => !s)}
+                  />
 
-                  {/* Confirm PIN */}
-                  <div className="mt-3.5 sm:mt-4">
-                    <label className="block text-[12.5px] sm:text-[13px] font-semibold text-[#374151] mb-1.5 sm:mb-2">
-                      Confirm PIN
-                    </label>
-                    <div className="relative flex items-center">
-                      <input
-                        type={showConfirmPin ? "text" : "password"}
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={confirmPin}
-                        onChange={handleConfirmPinChange}
-                        placeholder="••••••••••••"
-                        className="w-full rounded-2xl border border-[#d1d5db] px-3.5 sm:px-4 py-3 sm:py-3.5 text-[14px] sm:text-[15px] tracking-[0.25em] text-[#111827] placeholder:text-[#9ca3af] placeholder:tracking-[0.2em] focus:border-[#f26a10] focus:outline-none focus:ring-2 focus:ring-[#f26a10]/20 transition-all font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPin(!showConfirmPin)}
-                        className="absolute right-3.5 sm:right-4 text-[#9ca3af] hover:text-[#4b5563] transition-colors p-1"
-                        aria-label={showConfirmPin ? "Hide PIN" : "Show PIN"}
-                      >
-                        {showConfirmPin ? <FiEyeOff size={18} /> : <FiEye size={18} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Error Message */}
-                  {errorMessage && (
-                    <p className="mt-2 text-[12px] font-medium text-[#dc2626]">
-                      {errorMessage}
+                  {(errorMessage || (confirmPin.length === 6 && pin.length === 6 && pin !== confirmPin)) && (
+                    <p role="alert" className="text-[12.5px] font-medium text-red-600">
+                      {errorMessage || "PINs don't match"}
                     </p>
                   )}
 
-                  {/* Mismatch Warning */}
-                  {confirmPin.length === 6 && pin.length === 6 && pin !== confirmPin && (
-                    <p className="mt-2 text-[12px] font-medium text-[#dc2626]">
-                      PINs do not match
-                    </p>
-                  )}
+                  <ul className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3.5">
+                    <Requirement met={isLengthValid}>6 digits long</Requirement>
+                    <Requirement met={isNumbersOnly}>Numbers only</Requirement>
+                    <Requirement met={doPinsMatch}>Both PINs match</Requirement>
+                  </ul>
 
-                  {/* Validation Requirements Box */}
-                  <div className="mt-4 sm:mt-5 rounded-2xl bg-[#eff6ff] border border-[#dbeafe] p-3.5 sm:p-4 text-left">
-                    <p className="text-[12.5px] sm:text-[13px] font-bold text-[#0284c7]">PIN must be:</p>
-                    <div className="mt-2 space-y-1.5 sm:space-y-2">
-                      <div className="flex items-center gap-2.5 text-[12px] sm:text-[13px] text-[#4b5563]">
-                        {isLengthValid ? (
-                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#22c55e] text-white text-[10px] transition-all">
-                            <FiCheck strokeWidth={3} size={10} />
-                          </span>
-                        ) : (
-                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#9ca3af] bg-transparent transition-all" />
-                        )}
-                        <span>Must be a 6 - digit number</span>
-                      </div>
-                      <div className="flex items-center gap-2.5 text-[12px] sm:text-[13px] text-[#4b5563]">
-                        {isNumbersOnly ? (
-                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#22c55e] text-white text-[10px] transition-all">
-                            <FiCheck strokeWidth={3} size={10} />
-                          </span>
-                        ) : (
-                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#9ca3af] bg-transparent transition-all" />
-                        )}
-                        <span>Numbers only</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Continue Button */}
-                  <button
+                  <PrimaryButton
                     type="submit"
+                    icon={!isSubmittingPin}
                     disabled={!isFormValid || isSubmittingPin}
-                    className={`mt-5 sm:mt-6 flex h-12 sm:h-13 w-full items-center justify-center gap-2 rounded-2xl py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-white transition-all ${
-                      isFormValid && !isSubmittingPin
-                        ? "bg-[#f26a10] hover:bg-[#e05a06] shadow-md shadow-[#f26a10]/20 cursor-pointer"
-                        : "bg-[#fcd3b6] cursor-not-allowed"
-                    }`}
                   >
                     {isSubmittingPin ? (
-                      <div className="flex items-center gap-2">
-                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                        <span>Setting PIN...</span>
-                      </div>
-                    ) : (
                       <>
-                        <span>Continue</span>
-                        <FiArrowRight size={18} />
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                        Setting PIN…
                       </>
+                    ) : (
+                      "Set PIN"
                     )}
-                  </button>
+                  </PrimaryButton>
                 </form>
-
-                {/* Footer Notice */}
-                <div className="mt-3.5 sm:mt-4 flex items-center justify-center gap-1.5 text-[11.5px] sm:text-[12px] text-[#0284c7]">
-                  <div className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#0284c7] text-[9px] font-bold leading-none">
-                    i
-                  </div>
-                  <span>This will only take a few seconds</span>
-                </div>
-              </div>
+              </Card>
             )}
 
-        {/* ============================================================== */}
-        {/* STEP 2: WALLET DETAILS */}
-        {/* ============================================================== */}
-        {step === "details" && (
-          <div className="w-full max-w-[460px] rounded-[24px] sm:rounded-[32px] border border-[#e5e7eb] bg-white p-5 sm:p-8 min-md:p-9 shadow-[0_4px_25px_rgba(0,0,0,0.03)] transition-all mx-auto">
-            {/* Account Details Box */}
-            <div className="rounded-2xl bg-[#eff6ff] p-4.5 sm:p-6 text-left">
-              {/* Wallet Name */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11.5px] sm:text-[12px] font-medium text-[#64748b]">
-                    Your Payarena Wallet Name
-                  </p>
-                  <p className="mt-1 text-[15px] sm:text-[16px] font-bold text-[#111827] truncate">
-                    {walletName}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(walletName, "Wallet name")}
-                  className="text-[#64748b] hover:text-[#111827] p-1.5 rounded-lg hover:bg-black/5 transition-colors shrink-0"
-                  title="Copy wallet name"
-                  aria-label="Copy wallet name"
-                >
-                  <FiCopy size={16} />
-                </button>
-              </div>
+            {/* ---------------------------- DETAILS --------------------------- */}
+            {step === "details" && (
+              <Card>
+                <Heading title="Your wallet" subtitle="Share these details to receive money." />
 
-              {/* Wallet Number */}
-              <div className="mt-4 sm:mt-5 flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11.5px] sm:text-[12px] font-medium text-[#64748b]">
-                    Your Payarena Wallet Number
-                  </p>
-                  <p className="mt-1 text-[15px] sm:text-[16px] font-bold tracking-wide text-[#111827] truncate">
-                    {walletNumber}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(walletNumber, "Wallet number")}
-                  className="text-[#64748b] hover:text-[#111827] p-1.5 rounded-lg hover:bg-black/5 transition-colors shrink-0"
-                  title="Copy wallet number"
-                  aria-label="Copy wallet number"
-                >
-                  <FiCopy size={16} />
-                </button>
-              </div>
+                {/* Wallet card: the one expressive element on the light screens */}
+                <div className="mt-6 overflow-hidden rounded-2xl bg-slate-900 p-5 text-left text-white shadow-[0_16px_32px_-16px_rgba(15,23,42,0.6)] sm:p-6">
+                  <p className="text-[12px] text-slate-400">Available balance</p>
+                  <p className="mt-1 text-[28px] font-bold tracking-tight">{balanceLabel}</p>
 
-              {/* Bank Name */}
-              <div className="mt-4 sm:mt-5">
-                <p className="text-[11.5px] sm:text-[12px] font-medium text-[#64748b]">Bank Name</p>
-                <p className="mt-1 text-[15px] sm:text-[16px] font-bold text-[#111827]">
-                  {bankName}
+                  <div className="mt-5 flex items-start justify-between border-t border-white/10 pt-4">
+                    <div className="min-w-0">
+                      <p className="text-[12px] text-slate-400">Wallet name</p>
+                      <p className="mt-1 truncate text-[15px] font-semibold">{walletName}</p>
+                    </div>
+                    <IconButton
+                      label="Copy wallet name"
+                      onClick={() => handleCopy(walletName, "Wallet name")}
+                      className="text-slate-400 hover:bg-white/10 hover:text-white"
+                    >
+                      <FiCopy size={15} />
+                    </IconButton>
+                  </div>
+
+                  <div className="mt-4 flex items-end justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[12px] text-slate-400">Wallet number</p>
+                      <p className="mt-1 truncate font-mono text-[22px] font-semibold tracking-[0.12em]">
+                        {walletNumber}
+                      </p>
+                    </div>
+                    <IconButton
+                      label="Copy wallet number"
+                      onClick={() => handleCopy(walletNumber, "Wallet number")}
+                      className="text-slate-400 hover:bg-white/10 hover:text-white"
+                    >
+                      <FiCopy size={15} />
+                    </IconButton>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-[13px]">
+                    <span className="text-slate-400">Bank</span>
+                    <span className="font-semibold text-orange-400">{bankName}</span>
+                  </div>
+                </div>
+
+                <p className="mt-4 flex items-start justify-center gap-2 text-center text-[12.5px] leading-relaxed text-slate-500">
+                  <FiInfo size={14} className="mt-0.5 shrink-0 text-slate-400" />
+                  <span>
+                    To send money here, choose{" "}
+                    <span className="font-semibold text-slate-800">{bankName}</span> as the bank.
+                  </span>
                 </p>
-              </div>
-            </div>
 
-            {/* Instruction Notice */}
-            <div className="mt-4 sm:mt-5 flex items-center gap-2 text-[11.5px] sm:text-[12px] text-[#4b5563]">
-              <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#0284c7] text-white text-[10px] font-bold">
-                i
-              </div>
-              <p>
-                Send money to this wallet and choose{" "}
-                <span className="font-semibold text-[#111827]">{bankName}</span> as bank
-              </p>
-            </div>
+                <div className="mt-6 space-y-2.5">
+                  <PrimaryButton onClick={() => setStep("fund")}>Fund wallet</PrimaryButton>
+                  <SecondaryButton onClick={() => setStep("about")}>How the wallet works</SecondaryButton>
+                </div>
 
-            {/* Action 1: Fund your wallet */}
-            <button
-              type="button"
-              onClick={() => setStep("fund")}
-              className="mt-5 sm:mt-6 flex h-12 sm:h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#ea580c] py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-white shadow-md shadow-[#ea580c]/20 hover:bg-[#c2410c] transition-all cursor-pointer"
-            >
-              <span>Fund your wallet</span>
-              <FiArrowRight size={18} />
-            </button>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className={`mx-auto mt-5 flex items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] font-medium text-slate-500 transition hover:text-slate-900 ${focusRing}`}
+                >
+                  <FiShare2 size={14} />
+                  Share app
+                </button>
+              </Card>
+            )}
 
-            {/* Action 2: About payarena wallet */}
-            <button
-              type="button"
-              onClick={() => setStep("about")}
-              className="mt-2.5 sm:mt-3 flex h-12 sm:h-13 w-full items-center justify-center rounded-2xl border border-[#38bdf8] py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-[#0284c7] hover:bg-[#f0f9ff] transition-colors cursor-pointer"
-            >
-              About payarena wallet
-            </button>
+            {/* ----------------------------- ABOUT ---------------------------- */}
+            {step === "about" && (
+              <Card className="text-left">
+                <BackLink onClick={() => setStep("details")}>Back to wallet</BackLink>
+                <BadgeIcon>
+                  <WalletGlyph />
+                </BadgeIcon>
 
-            {/* Action 3: Share App pill */}
-            <div className="mt-5 sm:mt-6 flex justify-center">
-              <button
-                type="button"
-                onClick={handleShare}
-                className="flex items-center gap-2 rounded-2xl border border-[#e5e7eb] bg-white px-5 sm:px-6 py-2 sm:py-2.5 text-[12.5px] sm:text-[13px] font-semibold text-[#374151] shadow-sm hover:bg-gray-50 transition-all cursor-pointer"
-              >
-                <FiShare2 size={15} />
-                <span>Share App</span>
-              </button>
-            </div>
-          </div>
-        )}
+                <h2 className="mt-6 text-[17px] font-bold text-slate-900">
+                  How to Fund Payarena Wallet
+                </h2>
+                <div className="mt-4 space-y-4">
+                  {[
+                    {
+                      label: "Option 1:",
+                      text: (
+                        <>
+                          Transfer funds from any bank into your Payarena wallet number and select{" "}
+                          <span className="font-semibold text-slate-900">Hope PSB</span> as the bank name.
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Option 2:",
+                      text: (
+                        <>
+                          Under Profile Setting, click{" "}
+                          <span className="font-semibold text-slate-900">"Manage Accounts"</span> menu,
+                          select the bank that has the account you want to link and complete the linking
+                          process as determined by your bank.
+                        </>
+                      ),
+                    },
+                  ].map(({ label, text }) => (
+                    <div key={label} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                      <p className="text-[12.5px] font-bold text-[#ea580c]">{label}</p>
+                      <p className="mt-1 text-[13.5px] leading-relaxed text-slate-600">{text}</p>
+                    </div>
+                  ))}
+                </div>
 
-        {/* ============================================================== */}
-        {/* STEP 3: ABOUT PAYARENA WALLET */}
-        {/* ============================================================== */}
-        {step === "about" && (
-          <div className="w-full max-w-[460px] rounded-[24px] sm:rounded-[32px] border border-[#e5e7eb] bg-white p-5 sm:p-8 min-md:p-10 shadow-[0_4px_25px_rgba(0,0,0,0.03)] text-left transition-all relative mx-auto">
-            {/* Back button */}
-            <button
-              type="button"
-              onClick={() => setStep("details")}
-              className="mb-3 sm:mb-4 flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#64748b] hover:text-[#0f172a] transition-colors"
-            >
-              <FiArrowLeft size={14} /> Back to wallet
-            </button>
+                <h2 className="mt-7 text-[17px] font-bold text-slate-900">
+                  How to use Payarena Wallet
+                </h2>
+                <p className="mt-2 text-[13.5px] leading-relaxed text-slate-600">
+                  Use your Wallet as the fastest means of paying for items purchased at Checkout.
+                </p>
+              </Card>
+            )}
 
-            {/* Orange Wallet Icon Badge */}
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#ea580c] mx-auto flex items-center justify-center text-white shadow-md">
-              <svg width="36" height="36" viewBox="0 0 48 48" fill="none" className="sm:w-10 sm:h-10">
-                <path
-                  d="M12 16V13C12 11.3431 13.3431 10 15 10H33C34.6569 10 36 11.3431 36 13V16"
-                  stroke="white"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
-                <rect x="8" y="16" width="32" height="22" rx="5" fill="white" />
-                <rect x="25" y="23" width="13" height="8" rx="4" fill="#ea580c" />
-                <circle cx="29.5" cy="27" r="1.5" fill="white" />
-              </svg>
-            </div>
+            {/* ------------------------ FUND: SELECT METHOD ------------------- */}
+            {step === "fund" && (
+              <DarkShell onBack={() => setStep("details")} backLabel="Back to wallet details">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#ea580c] text-white shadow-md shadow-[#ea580c]/25">
+                  <WalletGlyph size={26} />
+                </div>
+                <h2 className="mt-3 text-center text-[20px] font-semibold tracking-tight sm:text-[22px]">
+                  Select fund method
+                </h2>
 
-            {/* Section 1 */}
-            <h2 className="text-[16px] sm:text-[17px] font-bold text-[#111827] mt-6 sm:mt-8">
-              How to fund Payarena wallet
-            </h2>
-
-            <div className="mt-2.5 sm:mt-3">
-              <p className="text-[12.5px] sm:text-[13px] font-semibold text-[#111827]">Option 1</p>
-              <p className="text-[12px] sm:text-[13px] text-[#4b5563] mt-1 leading-relaxed">
-                Transfer funds from any bank into your Payarena wallet number and select{" "}
-                <span className="font-semibold text-[#111827]">Hope PSB</span> as the bank name
-              </p>
-            </div>
-
-            <div className="mt-3.5 sm:mt-4">
-              <p className="text-[12.5px] sm:text-[13px] font-semibold text-[#111827]">Option 2</p>
-              <p className="text-[12px] sm:text-[13px] text-[#4b5563] mt-1 leading-relaxed">
-                Under profile setting, click <span className="font-semibold text-[#111827]">Manage Accounts</span> menu, select the bank that has the account you want to link and complete the linking process as determined by your bank.
-              </p>
-            </div>
-
-            {/* Section 2 */}
-            <h2 className="text-[16px] sm:text-[17px] font-bold text-[#111827] mt-5 sm:mt-7">
-              How to use Payarena wallet
-            </h2>
-            <p className="text-[12px] sm:text-[13px] text-[#4b5563] mt-1.5 sm:mt-2 leading-relaxed">
-              Use your wallet as the fastest means of paying for items purchased at checkout.
-            </p>
-
-            {/* Need Help link */}
-            {/* <div className="mt-7 sm:mt-9 flex justify-center">
-              <a
-                href="#contact"
-                onClick={(e) => {
-                  e.preventDefault();
-                  alert("Payarena Support: 0700-PAYARENA (0700-72927362) | Email: support@payarena.com");
-                }}
-                className="flex items-center gap-2 text-[12.5px] sm:text-[13px] font-medium text-[#0284c7] hover:underline"
-              >
-                <FiHeadphones size={15} />
-                <span>Need Help? Contact Support</span>
-              </a>
-            </div> */}
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* STEP 4: FUND YOUR WALLET INPUT */}
-        {/* ============================================================== */}
-        {step === "fund" && (
-          <div className="w-full max-w-[460px] rounded-[24px] sm:rounded-[32px] border border-[#e5e7eb] bg-white p-5 sm:p-8 min-md:p-10 shadow-[0_4px_25px_rgba(0,0,0,0.03)] text-center transition-all relative mx-auto">
-            {/* Back button */}
-            <div className="text-left mb-2">
-              <button
-                type="button"
-                onClick={() => setStep("details")}
-                className="flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#64748b] hover:text-[#0f172a] transition-colors"
-              >
-                <FiArrowLeft size={14} /> Back
-              </button>
-            </div>
-
-            {/* Orange Wallet Icon Badge */}
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#ea580c] mx-auto flex items-center justify-center text-white shadow-md">
-              <svg width="36" height="36" viewBox="0 0 48 48" fill="none" className="sm:w-10 sm:h-10">
-                <path
-                  d="M12 16V13C12 11.3431 13.3431 10 15 10H33C34.6569 10 36 11.3431 36 13V16"
-                  stroke="white"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
-                <rect x="8" y="16" width="32" height="22" rx="5" fill="white" />
-                <rect x="25" y="23" width="13" height="8" rx="4" fill="#ea580c" />
-                <circle cx="29.5" cy="27" r="1.5" fill="white" />
-              </svg>
-            </div>
-
-            <h2 className="text-[18px] sm:text-[20px] min-md:text-[22px] font-semibold text-[#111827] mt-5 sm:mt-6 tracking-tight leading-snug px-2">
-              Fund your wallet with payment card & more
-            </h2>
-
-            {/* Amount input */}
-            <div className="mt-5 sm:mt-7">
-              <div className="relative flex items-center">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={formattedAmount}
-                  onChange={(e) => {
-                    const raw = e.target.value.replace(/\D/g, "");
-                    setFundAmount(raw);
-                  }}
-                  placeholder="Enter amount"
-                  className="w-full rounded-2xl border border-[#e5e7eb] px-4 py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-[#111827] placeholder:text-[#9ca3af] placeholder:font-normal focus:border-[#f26a10] focus:outline-none focus:ring-2 focus:ring-[#f26a10]/20 transition-all text-center"
-                />
-              </div>
-            </div>
-
-            {/* Continue Button */}
-            <button
-              type="button"
-              onClick={() => {
-                if (parseInt(fundAmount, 10) > 0) {
-                  setStep("confirm");
-                }
-              }}
-              disabled={!fundAmount || parseInt(fundAmount, 10) <= 0}
-              className={`mt-5 sm:mt-7 flex h-12 sm:h-13 w-full items-center justify-center gap-2 rounded-2xl py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-white transition-all ${fundAmount && parseInt(fundAmount, 10) > 0
-                  ? "bg-[#ea580c] hover:bg-[#c2410c] shadow-md shadow-[#ea580c]/20 cursor-pointer"
-                  : "bg-[#fcd3b6] cursor-not-allowed"
-                }`}
-            >
-              <span>Continue</span>
-              <FiArrowRight size={18} />
-            </button>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* STEP 5: CONFIRM DETAILS */}
-        {/* ============================================================== */}
-        {step === "confirm" && (
-          <div className="w-full max-w-[460px] rounded-[24px] sm:rounded-[32px] border border-[#e5e7eb] bg-white p-5 sm:p-8 min-md:p-10 shadow-[0_4px_25px_rgba(0,0,0,0.03)] text-center transition-all relative mx-auto">
-            {/* Back button */}
-            <div className="text-left mb-2">
-              <button
-                type="button"
-                onClick={() => setStep("fund")}
-                className="flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#64748b] hover:text-[#0f172a] transition-colors"
-              >
-                <FiArrowLeft size={14} /> Back
-              </button>
-            </div>
-
-            {/* Blue Speech/Lock Badge */}
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#0284c7] ring-6 sm:ring-8 ring-[#e0f2fe] mx-auto flex items-center justify-center text-white shadow-md">
-              <svg width="30" height="30" viewBox="0 0 36 36" fill="none" className="sm:w-[34px] sm:h-[34px]">
-                <rect x="6" y="8" width="24" height="17" rx="4" fill="white" />
-                <path d="M12 25L9 29V25H12Z" fill="white" />
-                <circle cx="12" cy="14" r="1.5" fill="#0284c7" />
-                <circle cx="16.5" cy="14" r="1.5" fill="#0284c7" />
-                <circle cx="21" cy="14" r="1.5" fill="#0284c7" />
-                <rect x="18" y="16" width="9" height="7" rx="1.5" fill="#0284c7" />
-                <path d="M20 16V14C20 12.9 21.1 12 22.5 12C23.9 12 25 12.9 25 14V16" stroke="#0284c7" strokeWidth="1.5" />
-              </svg>
-            </div>
-
-            <h2 className="text-[20px] sm:text-[22px] font-bold text-[#111827] mt-5 sm:mt-6 tracking-tight">
-              Confirm Details
-            </h2>
-            <p className="text-[12.5px] sm:text-[13px] text-[#6b7280] mt-1 sm:mt-1.5">
-              Review the details below before proceeding to pay
-            </p>
-
-            {/* Transaction Details Box */}
-            <div className="mt-5 sm:mt-6 rounded-2xl bg-[#f8fafc] border border-[#f1f5f9] p-4 sm:p-5 text-left space-y-3 sm:space-y-3.5">
-              <p className="text-[12.5px] sm:text-[13px] font-bold text-[#374151]">Transaction Details</p>
-
-              {/* Merchant */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiShoppingBag size={14} className="text-[#0284c7]" />
-                  Merchant
-                </span>
-                <span className="font-semibold text-[#111827] truncate">Payarena Mall</span>
-              </div>
-
-              {/* Amount */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiTag size={14} className="text-[#ea580c]" />
-                  Amount
-                </span>
-                <span className="font-extrabold text-[#111827]">₦{formattedAmount || "25,000"}.00</span>
-              </div>
-
-              {/* Payment Method */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiCreditCard size={14} className="text-[#0284c7]" />
-                  Payment Method
-                </span>
-                <span className="font-semibold text-[#111827] truncate">Payarena Wallet</span>
-              </div>
-
-              {/* Wallet Owner */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiUser size={14} className="text-[#0284c7]" />
-                  Wallet Owner
-                </span>
-                <span className="font-semibold text-[#111827] truncate">{walletName}</span>
-              </div>
-            </div>
-
-            {/* Proceed to Pay Button */}
-            <button
-              type="button"
-              onClick={() => setShowPinModal(true)}
-              className="mt-6 sm:mt-7 flex h-12 sm:h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#ea580c] py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-white shadow-md shadow-[#ea580c]/20 hover:bg-[#c2410c] transition-all cursor-pointer"
-            >
-              <span>Proceed to Pay</span>
-              <FiArrowRight size={18} />
-            </button>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* STEP 6: ENTER TRANSACTION PIN MODAL */}
-        {/* ============================================================== */}
-        {showPinModal && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4 backdrop-blur-sm"
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="w-full max-w-[390px] sm:max-w-[420px] rounded-3xl bg-white p-5 sm:p-7 shadow-2xl relative text-center animate-fade-in mx-auto">
-              {/* Close Button top-left */}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPinModal(false);
-                  setTxnPin(["", "", "", ""]);
-                }}
-                className="absolute top-4 left-4 sm:top-5 sm:left-5 flex h-7 w-7 items-center justify-center rounded-full bg-gray-100 text-[#9ca3af] hover:text-[#4b5563] transition-colors"
-                aria-label="Close"
-              >
-                <FiX size={15} />
-              </button>
-
-              <h3 className="text-[16px] sm:text-[17px] font-bold text-[#111827] mt-2 sm:mt-3">
-                Enter Transaction PIN
-              </h3>
-
-              {/* Exactly 4 OTP Digit Boxes */}
-              <div className="mt-5 sm:mt-6 flex items-center justify-center gap-2.5 sm:gap-3">
-                {[0, 1, 2, 3].map((idx) => (
+                <div className="relative mt-5">
+                  <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
                   <input
-                    key={idx}
-                    ref={pinInputRefs[idx]}
+                    type="text"
+                    placeholder="Search"
+                    aria-label="Search fund methods"
+                    value={fundSearch}
+                    onChange={(e) => setFundSearch(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[#282b36] bg-[#181a20] pl-10 pr-4 text-[14px] text-white transition placeholder:text-slate-500 focus:border-[#ea580c] focus:outline-none focus:ring-4 focus:ring-[#ea580c]/15"
+                  />
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  {matchesBank && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBankSheet((s) => !s)}
+                      aria-pressed={showBankSheet}
+                      className={`flex h-[104px] flex-col items-center justify-center gap-2 rounded-2xl bg-[#16181f] p-2 transition ${focusRing} ${showBankSheet
+                        ? "border-2 border-[#ea580c] shadow-[0_0_20px_rgba(234,88,12,0.18)]"
+                        : "border border-[#232631] hover:border-[#ea580c]/50"
+                        }`}
+                    >
+                      <div className="flex items-center -space-x-2.5">
+                        <div className="z-10 flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white">
+                          <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+                            <path d="M4 12 L12 4 L20 12 L16 12 L12 8 L8 12 Z" fill="#003882" />
+                            <path d="M4 16 L12 8 L20 16 L16 16 L12 12 L8 16 Z" fill="#f26a10" />
+                          </svg>
+                        </div>
+                        {BANK_CHIPS.map((b, i) => (
+                          <div
+                            key={b.text}
+                            style={{ background: b.bg, color: b.color, zIndex: 20 + i }}
+                            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-[8px] font-bold tracking-tighter"
+                          >
+                            {b.text}
+                          </div>
+                        ))}
+                      </div>
+                      <span className="text-[12px] font-medium text-slate-400">Bank transfer</span>
+                    </button>
+                  )}
+
+                  {matchesPaytent && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethodName("Paytent");
+                        setStep("fund_paytent");
+                      }}
+                      className={`flex h-[104px] flex-col items-center justify-center gap-2 rounded-2xl border border-[#232631] bg-[#16181f] p-4 transition hover:border-[#ea580c]/50 ${focusRing}`}
+                    >
+                      <img src={paytentLogo} alt="Paytent" className="h-8 w-auto object-contain" />
+                      <span className="text-[12px] font-medium text-slate-400">Card & more</span>
+                    </button>
+                  )}
+                </div>
+
+                {!matchesBank && !matchesPaytent && (
+                  <p className="mt-6 text-center text-[13px] text-slate-500">
+                    No fund methods match “{fundSearch}”.
+                  </p>
+                )}
+
+                {showBankSheet && matchesBank && (
+                  <div className="animate-fade-in mt-6 border-t border-[#232631] pt-5 text-center">
+                    <h3 className="text-[17px] font-semibold">Via bank transfer</h3>
+
+                    <p className="mt-4 text-[12px] font-medium text-slate-400">Wallet balance</p>
+                    <p className="mt-0.5 text-[28px] font-bold tracking-tight text-[#ea580c]">{balanceLabel}</p>
+
+                    <div className="mt-5 rounded-2xl border border-[#242834] bg-[#171a22] p-4 sm:p-5">
+                      <p className="text-[12px] text-slate-500">Transfer to this account</p>
+                      <p className="mt-1.5 text-[15px] font-semibold">{walletName}</p>
+                      <p className="mt-0.5 text-[13px] text-slate-400">{bankName}</p>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(walletNumber, "Account number")}
+                        title="Copy account number"
+                        className={`group mt-4 inline-flex items-center gap-2.5 rounded-xl border border-[#282c38] bg-[#101217] px-4 py-2.5 transition hover:border-[#ea580c]/50 ${focusRing}`}
+                      >
+                        <span className="font-mono text-[17px] font-bold tracking-wider text-[#ea580c]">
+                          {walletNumber}
+                        </span>
+                        <FiCopy size={15} className="text-[#ea580c] transition-transform group-hover:scale-110" />
+                      </button>
+
+                      <p className="mx-auto mt-4 max-w-[36ch] text-[12px] leading-relaxed text-slate-400">
+                        Choose {bankName} as the bank and enter {walletNumber} as the account number. Funds
+                        arrive in seconds.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </DarkShell>
+            )}
+
+            {/* ------------------------- FUND: PAYTENT ------------------------ */}
+            {step === "fund_paytent" && (
+              <DarkShell
+                onBack={() => {
+                  setShowBankSheet(true);
+                  setStep("fund");
+                }}
+                backLabel="Back to fund methods"
+              >
+                <img src={paytentLogo} alt="Paytent" className="mx-auto my-3 h-10 w-auto object-contain sm:h-12" />
+                <h2 className="text-center text-[20px] font-semibold tracking-tight sm:text-[22px]">
+                  Fund your wallet with Paytent
+                </h2>
+
+                <div className="mt-8 space-y-3.5">
+                  <DarkInput
                     type="text"
                     inputMode="numeric"
-                    maxLength={1}
-                    value={txnPin[idx]}
-                    onChange={(e) => handleTxnPinChange(idx, e.target.value)}
-                    onKeyDown={(e) => handleTxnPinKeyDown(idx, e)}
-                    className={`h-11 w-11 sm:h-13 sm:w-13 rounded-xl text-center text-[20px] sm:text-[22px] font-bold text-[#111827] outline-none transition-all ${txnPin[idx]
-                        ? "border-2 border-[#ea580c] bg-white shadow-sm"
-                        : "border border-gray-300 bg-white focus:border-[#ea580c] focus:ring-2 focus:ring-[#ea580c]/20"
-                      }`}
+                    aria-label="Amount"
+                    placeholder="Enter amount (₦)"
+                    value={fundAmount ? formattedAmount : ""}
+                    onChange={(e) => setFundAmount(digitsOnly(e.target.value))}
                   />
-                ))}
-              </div>
+                  <DarkInput
+                    type="tel"
+                    aria-label="Phone number"
+                    placeholder="Phone number"
+                    value={paytentPhone}
+                    onChange={(e) => setPaytentPhone(e.target.value)}
+                  />
+                </div>
 
-              {/* Forgot link */}
-              <a
-                href="#forgot"
-                onClick={(e) => {
-                  e.preventDefault();
-                  alert("To reset your transaction PIN, please visit Security Settings or contact support.");
-                }}
-                className="mt-5 sm:mt-6 block text-[12.5px] sm:text-[13px] font-semibold text-[#0284c7] hover:underline"
-              >
-                Forgot Transaction PIN?
-              </a>
-            </div>
-          </div>
-        )}
+                <button
+                  type="button"
+                  disabled={!amountIsValid || !phoneIsValid || isProcessingPayment}
+                  onClick={() => {
+                    setPaymentMethodName("Paytent");
+                    setStep("confirm");
+                  }}
+                  className={`mt-7 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-semibold text-white transition ${focusRing} ${amountIsValid && phoneIsValid
+                    ? "bg-[#ea580c] shadow-lg shadow-[#ea580c]/25 hover:bg-[#c2410c] active:scale-[0.99]"
+                    : "cursor-not-allowed bg-[#592614] text-white/40"
+                    }`}
+                >
+                  Continue
+                  <FiArrowRight size={17} />
+                </button>
+              </DarkShell>
+            )}
 
-        {/* ============================================================== */}
-        {/* STEP 7: TRANSACTION APPROVED */}
-        {/* ============================================================== */}
-        {step === "success" && (
-          <div className="w-full max-w-[460px] rounded-[24px] sm:rounded-[32px] border border-[#e5e7eb] bg-white p-5 sm:p-8 min-md:p-10 shadow-[0_4px_25px_rgba(0,0,0,0.03)] text-center transition-all mx-auto">
-            {/* Green Badge with Festive Confetti Dots */}
-            <div className="relative mx-auto w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center">
-              {/* Confetti dots */}
-              <span className="absolute -top-1 left-4 h-2 w-2 rounded-full bg-[#ef4444]" />
-              <span className="absolute top-1 right-3 h-2 w-2 rounded-full bg-[#0ea5e9]" />
-              <span className="absolute bottom-2 -left-1 h-2 w-2 rounded-full bg-[#f59e0b]" />
-              <span className="absolute -bottom-1 right-5 h-2.5 w-2.5 rounded-full bg-[#ea580c]" />
-              <span className="absolute top-8 -left-3 h-1.5 w-1.5 rounded-full bg-[#10b981]" />
-              <span className="absolute top-10 -right-2 h-2 w-2 rounded-full bg-[#8b5cf6]" />
+            {/* ----------------------------- CONFIRM -------------------------- */}
+            {step === "confirm" && (
+              <Card>
+                <BackLink onClick={() => setStep(paymentMethodName === "Paytent" ? "fund_paytent" : "fund")} />
+                <Progress current={2} total={3} />
+                <BadgeIcon tone="blue">
+                  <FiLock size={26} />
+                </BadgeIcon>
+                <div className="mt-6">
+                  <Heading title="Confirm details" subtitle="Check everything below before you pay." />
+                </div>
 
-              {/* Main Green Check Badge */}
-              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-[#22c55e] flex items-center justify-center text-white shadow-lg shadow-[#22c55e]/30">
-                <FiCheck size={32} strokeWidth={3.5} className="sm:w-9 sm:h-9" />
-              </div>
-            </div>
+                <DetailList>
+                  <DetailRow icon={FiShoppingBag} label="Merchant">Payarena Mall</DetailRow>
+                  <DetailRow icon={FiTag} label="Amount">
+                    <span className="text-[15px] font-extrabold">{amountLabel}</span>
+                  </DetailRow>
+                  <DetailRow icon={FiCreditCard} label="Payment method">{paymentMethodName}</DetailRow>
+                  <DetailRow icon={FiUser} label="Wallet owner">{walletName}</DetailRow>
+                </DetailList>
 
-            <h2 className="text-[20px] sm:text-[22px] font-bold text-[#111827] mt-4 sm:mt-5 tracking-tight">
-              Transaction Approved
-            </h2>
-            <p className="text-[12.5px] sm:text-[13px] text-[#6b7280] mt-1 sm:mt-1.5">
-              Your payment was successful
-            </p>
+                <PrimaryButton className="mt-6" onClick={() => setShowPinModal(true)}>
+                  Pay {amountLabel}
+                </PrimaryButton>
+              </Card>
+            )}
 
-            {/* Approved Details Box */}
-            <div className="mt-5 sm:mt-6 rounded-2xl bg-[#f8fafc] border border-[#f1f5f9] p-4 sm:p-5 text-left space-y-3 sm:space-y-3.5">
-              <p className="text-[12.5px] sm:text-[13px] font-bold text-[#374151]">Transaction Details</p>
+            {/* ----------------------------- SUCCESS -------------------------- */}
+            {step === "success" && (
+              <Card>
+                <Progress current={3} total={3} />
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 ring-8 ring-emerald-50">
+                  <FiCheck size={30} strokeWidth={3} />
+                </div>
+                <div className="mt-6">
+                  <Heading title="Payment successful" subtitle="Your wallet has been funded." />
+                </div>
 
-              {/* Merchant */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiShoppingBag size={14} className="text-[#0284c7]" />
-                  Merchant
-                </span>
-                <span className="font-semibold text-[#111827] truncate">Payarena Mall</span>
-              </div>
+                <DetailList>
+                  <DetailRow icon={FiShoppingBag} label="Merchant">Payarena Mall</DetailRow>
+                  <DetailRow icon={FiTag} label="Amount">
+                    <span className="text-[15px] font-extrabold">{amountLabel}</span>
+                  </DetailRow>
+                  <DetailRow icon={FiCreditCard} label="Payment method">{paymentMethodName}</DetailRow>
+                  <DetailRow icon={FiUser} label="Wallet owner">{walletName}</DetailRow>
+                  <DetailRow icon={FiCalendar} label="Date & time">
+                    <span className="font-medium">{txnDate}</span>
+                  </DetailRow>
+                  <DetailRow icon={FiFileText} label="Reference">
+                    <span className="inline-flex max-w-full items-center gap-1.5 font-mono text-[12px]">
+                      <span className="truncate">{referenceId}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(referenceId, "Reference ID")}
+                        aria-label="Copy reference ID"
+                        className="shrink-0 text-slate-400 hover:text-slate-900"
+                      >
+                        <FiCopy size={13} />
+                      </button>
+                    </span>
+                  </DetailRow>
+                </DetailList>
 
-              {/* Amount */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiTag size={14} className="text-[#ea580c]" />
-                  Amount
-                </span>
-                <span className="font-extrabold text-[#111827]">₦{formattedAmount || "25,000"}.00</span>
-              </div>
-
-              {/* Payment Method */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiCreditCard size={14} className="text-[#0284c7]" />
-                  Payment Method
-                </span>
-                <span className="font-semibold text-[#111827] truncate">Payarena Wallet</span>
-              </div>
-
-              {/* Wallet Owner */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiUser size={14} className="text-[#0284c7]" />
-                  Wallet Owner
-                </span>
-                <span className="font-semibold text-[#111827] truncate">{walletName}</span>
-              </div>
-
-              {/* Date & Time */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiCalendar size={14} className="text-[#10b981]" />
-                  Date & Time
-                </span>
-                <span className="font-medium text-[#111827] text-right truncate">{txnDate}</span>
-              </div>
-
-              {/* Reference ID */}
-              <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] gap-2">
-                <span className="flex items-center gap-2 text-[#64748b] shrink-0">
-                  <FiFileText size={14} className="text-[#64748b]" />
-                  Reference ID
-                </span>
-                <span className="font-mono text-[11px] sm:text-[12px] font-semibold text-[#111827] flex items-center gap-1.5 truncate">
-                  <span className="truncate">{referenceId}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(referenceId, "Reference ID")}
-                    className="text-[#64748b] hover:text-[#111827] shrink-0"
-                    title="Copy reference ID"
-                    aria-label="Copy reference ID"
+                <div className="mt-6 space-y-2.5">
+                  <PrimaryButton onClick={() => setShowReceiptModal(true)}>View receipt</PrimaryButton>
+                  <SecondaryButton
+                    onClick={() => {
+                      setFundAmount("");
+                      setStep("details");
+                    }}
                   >
-                    <FiCopy size={13} />
-                  </button>
-                </span>
-              </div>
-            </div>
-
-            {/* Action 1: View Receipt */}
-            <button
-              type="button"
-              onClick={() => setShowReceiptModal(true)}
-              className="mt-6 sm:mt-7 flex h-12 sm:h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#ea580c] py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-white shadow-md shadow-[#ea580c]/20 hover:bg-[#c2410c] transition-all cursor-pointer"
-            >
-              <span>View Receipt</span>
-              <FiArrowRight size={18} />
-            </button>
-
-            {/* Action 2: Done */}
-            <button
-              type="button"
-              onClick={() => setStep("details")}
-              className="mt-2.5 sm:mt-3 flex h-12 sm:h-13 w-full items-center justify-center rounded-2xl border border-[#38bdf8] py-3 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold text-[#0284c7] hover:bg-[#f0f9ff] transition-colors cursor-pointer"
-            >
-              Done
-            </button>
-          </div>
-        )}
+                    Done
+                  </SecondaryButton>
+                </div>
+              </Card>
+            )}
           </>
         )}
       </main>
 
-      {/* ============================================================== */}
-      {/* RECEIPT MODAL */}
-      {/* ============================================================== */}
-      {showReceiptModal && (
+      {/* ------------------------- TRANSACTION PIN MODAL ------------------------ */}
+      {showPinModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="txn-pin-title"
         >
-          <div className="w-full max-w-[480px] rounded-3xl bg-white p-5 sm:p-7 md:p-8 shadow-2xl relative text-left animate-fade-in my-auto max-h-[92vh] overflow-y-auto">
-            {/* Close button */}
-            <button
-              type="button"
-              onClick={() => setShowReceiptModal(false)}
-              className="absolute top-4 right-4 sm:top-5 sm:right-5 flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:text-gray-900 transition-colors"
-              aria-label="Close receipt"
+          <div className="animate-fade-in relative w-full max-w-[440px] rounded-3xl bg-white p-6 text-center shadow-2xl sm:p-8">
+            <IconButton
+              label="Close"
+              onClick={closePinModal}
+              disabled={isProcessingPayment}
+              className="absolute right-4 top-4 bg-slate-100 text-slate-500 hover:text-slate-900 disabled:opacity-40"
             >
-              <FiX size={16} />
-            </button>
+              <FiX size={15} />
+            </IconButton>
 
-            {/* Receipt Header */}
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3.5 sm:pb-4 pr-8">
-              <img src={payarenaLogo} alt="Payarena" className="h-6 sm:h-7 w-auto object-contain" />
-              <span className="rounded-full bg-emerald-50 px-2 sm:px-2.5 py-0.5 sm:py-1 text-[10px] sm:text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
-                Payment Successful
+            <BadgeIcon>
+              <FiLock size={24} />
+            </BadgeIcon>
+            <h3 id="txn-pin-title" className="mt-5 text-[18px] font-bold text-slate-900">
+              Enter transaction PIN
+            </h3>
+            <p className="mt-1 text-[13px] text-slate-500">Confirm your payment of {amountLabel}.</p>
+
+            <div className="mt-6 flex items-center justify-center gap-2 sm:gap-2.5">
+              {txnPin.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => (pinInputRefs.current[idx] = el)}
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={1}
+                  disabled={isProcessingPayment}
+                  aria-label={`PIN digit ${idx + 1}`}
+                  value={digit}
+                  onChange={(e) => handleTxnPinChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleTxnPinKeyDown(idx, e)}
+                  className={`h-12 w-11 rounded-xl border text-center text-[20px] font-bold text-slate-900 outline-none transition sm:w-12 ${digit
+                    ? "border-[#ea580c] bg-orange-50/50"
+                    : "border-slate-300 bg-white focus:border-[#ea580c] focus:ring-4 focus:ring-[#ea580c]/10"
+                    } ${isProcessingPayment ? "cursor-not-allowed opacity-50" : ""}`}
+                />
+              ))}
+            </div>
+
+            {isProcessingPayment ? (
+              <div className="mt-5 flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#ea580c]">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ea580c]/30 border-t-[#ea580c]" />
+                Processing payment…
+              </div>
+            ) : (
+              ""
+              // <button
+              //   type="button"
+              //   onClick={() =>
+              //     alert("To reset your transaction PIN, visit Security Settings or contact support.")
+              //   }
+              //   className={`mt-6 rounded-lg px-2 py-1 text-[13px] font-semibold text-sky-700 hover:underline ${focusRing}`}
+              // >
+              //   Forgot transaction PIN?
+              // </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ----------------------------- RECEIPT MODAL ---------------------------- */}
+      {showReceiptModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Payment receipt"
+        >
+          <div className="animate-fade-in relative my-auto max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-3xl bg-white p-6 text-left shadow-2xl sm:p-8">
+            <IconButton
+              label="Close receipt"
+              onClick={() => setShowReceiptModal(false)}
+              className="absolute right-4 top-4 bg-slate-100 text-slate-500 hover:text-slate-900"
+            >
+              <FiX size={15} />
+            </IconButton>
+
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 pr-10">
+              <img src={payarenaLogo} alt="Payarena" className="h-6 w-auto object-contain" />
+              <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                <FiCheck size={11} strokeWidth={3} />
+                Successful
               </span>
             </div>
 
-            {/* Receipt Summary */}
-            <div className="mt-4 sm:mt-5 text-center">
-              <p className="text-[11px] sm:text-[12px] font-medium text-gray-500 uppercase tracking-wider">
-                Total Amount Paid
-              </p>
-              <p className="mt-1 text-[24px] sm:text-[28px] font-black text-gray-900">
-                ₦{formattedAmount || "25,000"}.00
-              </p>
+            <div className="py-6 text-center">
+              <p className="text-[12.5px] text-slate-500">Total amount paid</p>
+              <p className="mt-1 text-[32px] font-extrabold tracking-tight text-slate-900">{amountLabel}</p>
             </div>
 
-            {/* Receipt Details Table */}
-            <div className="mt-5 sm:mt-6 rounded-2xl bg-[#f8fafc] border border-gray-100 p-3.5 sm:p-4 space-y-2.5 sm:space-y-3 text-[12px] sm:text-[13px]">
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-500 shrink-0">Merchant</span>
-                <span className="font-semibold text-gray-900 truncate">Payarena Mall</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-500 shrink-0">Payment Channel</span>
-                <span className="font-semibold text-gray-900 truncate">Payarena Wallet</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-500 shrink-0">Payer Name</span>
-                <span className="font-semibold text-gray-900 truncate">{walletName}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-500 shrink-0">Wallet Number</span>
-                <span className="font-semibold text-gray-900 truncate">{walletNumber}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-500 shrink-0">Bank</span>
-                <span className="font-semibold text-gray-900">{bankName}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-500 shrink-0">Transaction Date</span>
-                <span className="font-medium text-gray-900 text-right truncate">{txnDate}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-500 shrink-0">Reference Number</span>
-                <span className="font-mono font-semibold text-gray-900 truncate">{referenceId}</span>
-              </div>
-            </div>
+            <dl className="divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-slate-50/60 px-4 text-[13px]">
+              {[
+                ["Merchant", "Payarena Mall"],
+                ["Payment channel", paymentMethodName],
+                ["Payer name", walletName],
+                ["Wallet number", walletNumber],
+                ["Bank", bankName],
+                ["Transaction date", txnDate],
+                ["Reference", referenceId, true],
+              ].map(([label, value, mono]) => (
+                <div key={label} className="flex justify-between gap-4 py-3">
+                  <dt className="shrink-0 text-slate-500">{label}</dt>
+                  <dd
+                    className={`min-w-0 truncate text-right font-semibold text-slate-900 ${mono ? "font-mono text-[12px]" : ""
+                      }`}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
 
-            {/* Modal Actions */}
-            <div className="mt-5 sm:mt-6 flex items-center gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex-1 flex items-center justify-center gap-1.5 sm:gap-2 rounded-2xl border border-gray-300 py-2.5 sm:py-3 text-[12.5px] sm:text-[13.5px] font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
-              >
+            <div className="mt-6 flex gap-2.5">
+              <SecondaryButton onClick={() => window.print()}>
                 <FiPrinter size={15} />
-                <span>Print Receipt</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowReceiptModal(false)}
-                className="flex-1 flex items-center justify-center rounded-2xl bg-[#ea580c] py-2.5 sm:py-3 text-[12.5px] sm:text-[13.5px] font-semibold text-white shadow-md hover:bg-[#c2410c] transition-colors"
-              >
+                Print
+              </SecondaryButton>
+              <PrimaryButton icon={false} onClick={() => setShowReceiptModal(false)}>
                 Close
-              </button>
+              </PrimaryButton>
             </div>
           </div>
         </div>

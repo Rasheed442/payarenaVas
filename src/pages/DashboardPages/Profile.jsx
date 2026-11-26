@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import authFetch from "../../helpers/authFetch";
 import {
   FiArrowLeft,
   FiCamera,
+  FiCheckCircle,
   FiCreditCard,
   FiEdit,
   FiGrid,
@@ -23,7 +25,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import payarenaLogo from "../../assets/images/logo.svg";
-import defaultProfile from "../../assets/images/profilePicture.png";
+import { getAvatar } from "../../helpers/getAvatar";
 import CookieConsent from "../../components/CookieConsent";
 
 /* ---------- Helpers ---------- */
@@ -40,27 +42,73 @@ function getUserDetails() {
 
 const card = "rounded-2xl bg-white shadow-[0_1px_2px_rgba(26,18,16,0.04),0_6px_18px_rgba(26,18,16,0.04)]";
 const chip = "bg-white shadow-[0_1px_2px_rgba(26,18,16,0.04)]";
+const PROFILE_UPDATE_PATH = "/auth/profile";
 
 /* ---------- Component ---------- */
 
 export default function ProfilePage() {
   const navigate = useNavigate();
   const user = useMemo(() => getUserDetails(), []);
-  const firstName = user.FirstName?.trim() || "";
-  const lastName = user.LastName?.trim() || "";
-  const fullName = `${firstName} ${lastName}`;
-  const email = user.Email || "user@example.com";
-  const phone = user.PhoneNumber || "+234 800 000 0000";
-  const profilePhoto = user.ProfilePhoto || defaultProfile;
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const showToast = (type, message) => {
+    setToast({ type, message });
+    setTimeout(() => setToast((prev) => (prev?.message === message ? null : prev)), 4000);
+  };
+
+  const firstName = (profile?.first_name ?? user.FirstName ?? "").trim();
+  const lastName = (profile?.last_name ?? user.LastName ?? "").trim();
+  const middleName = (profile?.middle_name ?? "").trim();
+  const fullName = [firstName, middleName, lastName].filter(Boolean).join(" ") || "—";
+  const email = profile?.email || user.Email || "user@example.com";
+  const phone = profile?.phone_number || user.PhoneNumber || "+234 800 000 0000";
+  const profilePhoto = getAvatar(profile?.gender || user.Gender, user.ProfilePhoto || profile?.profile_photo);
 
   const [editMode, setEditMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [formData, setFormData] = useState({
-    firstName,
-    lastName,
-    email,
-    phone,
+    first_name: firstName,
+    last_name: lastName,
+    middle_name: middleName,
+    gender: "",
+    dob: "",
+    street_address: "",
+    city: "",
+    state: "",
   });
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await authFetch("/auth/me", {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const data = json?.data || json;
+          setProfile(data);
+          setFormData({
+            first_name: data?.first_name || "",
+            last_name: data?.last_name || "",
+            middle_name: data?.middle_name || "",
+            gender: data?.gender || "",
+            dob: data?.dob || "",
+            street_address: data?.street_address || "",
+            city: data?.city || "",
+            state: data?.state || "",
+          });
+        }
+      } catch (err) {
+        console.error("[Profile] /auth/me failed:", err);
+      } finally {
+        setProfileLoading(false);
+      }
+    })();
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -72,7 +120,7 @@ export default function ProfilePage() {
   };
 
   const sideLinks = [
-    { label: "Home", icon: FiHome, type: "route", to: "/dashboard-v2" },
+    { label: "Home", icon: FiHome, type: "route", to: "/dashboard-app" },
     { label: "VAS", icon: FiGrid, type: "route", to: "/payment/airtime_recharge" },
     { label: "Mall", icon: FiShoppingBag, type: "external", to: "https://mall.payarena.com", isNew: true },
     { label: "Wallet", icon: FiCreditCard, type: "route", to: "/wallet" },
@@ -119,17 +167,54 @@ export default function ProfilePage() {
     );
   };
 
-  const handleSave = () => {
-    // TODO: Implement save logic
-    setEditMode(false);
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      const payload = {
+        first_name: formData.first_name.trim(),
+        last_name: formData.last_name.trim(),
+        middle_name: formData.middle_name.trim(),
+        gender: formData.gender || "male",
+        dob: formData.dob,
+        street_address: formData.street_address.trim(),
+        city: formData.city.trim(),
+        state: formData.state.trim(),
+      };
+
+      const res = await authFetch(PROFILE_UPDATE_PATH, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        showToast("error", data?.message || data?.detail || data?.error || "Failed to update profile.");
+        return;
+      }
+
+      const updated = data?.data || data || payload;
+      setProfile((prev) => ({ ...(prev || {}), ...payload, ...(typeof updated === "object" ? updated : {}) }));
+      setEditMode(false);
+      showToast("success", data?.message || "Profile updated successfully.");
+    } catch (err) {
+      console.error("[Profile] update failed:", err);
+      showToast("error", "Unable to update profile. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCancel = () => {
     setFormData({
-      firstName,
-      lastName,
-      email,
-      phone,
+      first_name: profile?.first_name || user.FirstName || "",
+      last_name: profile?.last_name || user.LastName || "",
+      middle_name: profile?.middle_name || "",
+      gender: profile?.gender || "",
+      dob: profile?.dob || "",
+      street_address: profile?.street_address || "",
+      city: profile?.city || "",
+      state: profile?.state || "",
     });
     setEditMode(false);
   };
@@ -147,7 +232,7 @@ export default function ProfilePage() {
         style={{ height: "calc(100vh - 2rem)" }}
       >
         <Link
-          to="/dashboard-v2"
+          to="/dashboard-app"
           aria-label="Payarena home"
           className="flex items-center px-1.5 pt-1"
         >
@@ -206,7 +291,7 @@ export default function ProfilePage() {
       >
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
           <Link
-            to="/dashboard-v2"
+            to="/dashboard-app"
             onClick={() => setMobileMenuOpen(false)}
             aria-label="Payarena home"
             className="flex items-center"
@@ -269,7 +354,7 @@ export default function ProfilePage() {
               >
                 <FiMenu size={18} />
               </button>
-              <Link to="/dashboard-v2" aria-label="Payarena home">
+              <Link to="/dashboard-app" aria-label="Payarena home">
                 <img src={payarenaLogo} alt="Payarena" className="h-7 w-auto object-contain" />
               </Link>
             </div>
@@ -295,7 +380,7 @@ export default function ProfilePage() {
               <img src={profilePhoto} alt="Profile" className="h-8 w-8 rounded-lg object-cover" />
               <div className="leading-tight">
                 <p className="text-[12.5px] font-semibold">{fullName}</p>
-                <p className="text-[10.5px] text-[#8a817b]">Tier 2 account</p>
+                <p className="text-[10.5px] text-[#8a817b]">{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</p>
               </div>
             </div>
           </div>
@@ -304,172 +389,281 @@ export default function ProfilePage() {
         {/* ===== Main Content ===== */}
         <div className="mt-4 flex-1 min-h-0 flex flex-col min-md:overflow-hidden">
           <div className="flex min-w-0 flex-col gap-4 min-md:h-full min-md:overflow-y-auto min-md:pr-2 min-md:pb-4 [scrollbar-width:thin] min-md:[&::-webkit-scrollbar]:w-1.5 min-md:[&::-webkit-scrollbar-thumb]:rounded-full min-md:[&::-webkit-scrollbar-thumb]:bg-[#1a1210]/15 min-md:hover:[&::-webkit-scrollbar-thumb]:bg-[#1a1210]/25">
-          {/* Profile Header Card */}
-          <section className={`${card} p-6 md:p-5`}>
-            <div className="flex flex-col md:flex-row items-start md:items-center gap-5">
-              {/* Profile Photo */}
-              <div className="relative">
-                <div className="h-24 w-24 md:h-28 md:w-28 rounded-2xl overflow-hidden bg-[#f2f0ee]">
-                  <img
-                    src={profilePhoto}
-                    alt="Profile"
-                    className="h-full w-full object-cover"
-                  />
+            {/* Profile Header Card */}
+            <section className={`${card} p-6 md:p-5`}>
+              <div className="flex flex-col md:flex-row items-start md:items-center gap-5">
+                {/* Profile Photo */}
+                <div className="relative">
+                  <div className="h-24 w-24 md:h-28 md:w-28 rounded-2xl overflow-hidden bg-[#f2f0ee]">
+                    <img
+                      src={profilePhoto}
+                      alt="Profile"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="absolute -bottom-2 -right-2 flex h-9 w-9 items-center justify-center rounded-xl bg-[#f26a10] text-white shadow-lg hover:bg-[#e04e05]"
+                    aria-label="Change profile photo"
+                  >
+                    <FiCamera size={16} />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="absolute -bottom-2 -right-2 flex h-9 w-9 items-center justify-center rounded-xl bg-[#f26a10] text-white shadow-lg hover:bg-[#e04e05]"
-                  aria-label="Change profile photo"
-                >
-                  <FiCamera size={16} />
-                </button>
+
+                {/* Profile Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-[24px] md:text-[22px] font-semibold leading-tight">
+                        {fullName}
+                      </h2>
+                      <p className="mt-1 text-[13px] text-[#8a817b]">{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</p>
+                    </div>
+                    {!editMode && (
+                      <button
+                        type="button"
+                        onClick={() => setEditMode(true)}
+                        className="flex h-10 items-center gap-2 rounded-xl bg-[#f2f0ee] px-4 text-[12.5px] font-semibold hover:bg-[#e9e5e0]"
+                      >
+                        <FiEdit size={14} />
+                        Edit Profile
+                      </button>
+                    )}
+                  </div>
+
+                  {editMode && (
+                    <div className="mt-4 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCancel}
+                        disabled={isSaving}
+                        className="flex h-10 items-center justify-center rounded-xl bg-[#f2f0ee] px-6 text-[12.5px] font-semibold hover:bg-[#e9e5e0] disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSave}
+                        disabled={isSaving}
+                        className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#f26a10] px-6 text-[12.5px] font-semibold text-white hover:bg-[#e04e05] disabled:opacity-60"
+                      >
+                        <FiCheck size={14} />
+                        {isSaving ? "Saving..." : "Save Changes"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Personal Information Card */}
+            <section className={`${card} p-6 md:p-5`}>
+              <div className="flex items-center justify-between mb-5">
+                <h3 className="text-[18px] font-light">Personal Information</h3>
+                {!editMode && (
+                  <button
+                    type="button"
+                    onClick={() => setEditMode(true)}
+                    className="flex items-center gap-1.5 text-[12px] font-semibold text-[#e04e05] hover:underline"
+                  >
+                    <FiEdit size={12} />
+                    Edit
+                  </button>
+                )}
               </div>
 
-              {/* Profile Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-[24px] md:text-[22px] font-semibold leading-tight">
-                      {fullName}
-                    </h2>
-                    <p className="mt-1 text-[13px] text-[#8a817b]">Tier 2 account</p>
-                  </div>
-                  {!editMode && (
-                    <button
-                      type="button"
-                      onClick={() => setEditMode(true)}
-                      className="flex h-10 items-center gap-2 rounded-xl bg-[#f2f0ee] px-4 text-[12.5px] font-semibold hover:bg-[#e9e5e0]"
-                    >
-                      <FiEdit size={14} />
-                      Edit Profile
-                    </button>
+              <div className="grid gap-4 md:grid-cols-2">
+                {/* First Name */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    First Name
+                  </label>
+                  {editMode ? (
+                    <input
+                      type="text"
+                      value={formData.first_name}
+                      onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiUser size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium">{profileLoading ? "…" : firstName || "—"}</span>
+                    </div>
                   )}
                 </div>
 
-                {editMode && (
-                  <div className="mt-4 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCancel}
-                      className="flex h-10 items-center justify-center rounded-xl bg-[#f2f0ee] px-6 text-[12.5px] font-semibold hover:bg-[#e9e5e0]"
+                {/* Middle Name */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    Middle Name
+                  </label>
+                  {editMode ? (
+                    <input
+                      type="text"
+                      value={formData.middle_name}
+                      onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiUser size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium">{profileLoading ? "…" : middleName || "—"}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Last Name */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    Last Name
+                  </label>
+                  {editMode ? (
+                    <input
+                      type="text"
+                      value={formData.last_name}
+                      onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiUser size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium">{profileLoading ? "…" : lastName || "—"}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Gender */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    Gender
+                  </label>
+                  {editMode ? (
+                    <select
+                      value={formData.gender}
+                      onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
                     >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSave}
-                      className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#f26a10] px-6 text-[12.5px] font-semibold text-white hover:bg-[#e04e05]"
-                    >
-                      <FiCheck size={14} />
-                      Save Changes
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
+                      <option value="">Select gender</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiUser size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium capitalize">
+                        {profileLoading ? "…" : profile?.gender || "—"}
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-          {/* Personal Information Card */}
-          <section className={`${card} p-6 md:p-5`}>
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-[18px] font-light">Personal Information</h3>
-              {!editMode && (
-                <button
-                  type="button"
-                  onClick={() => setEditMode(true)}
-                  className="flex items-center gap-1.5 text-[12px] font-semibold text-[#e04e05] hover:underline"
-                >
-                  <FiEdit size={12} />
-                  Edit
-                </button>
-              )}
-            </div>
+                {/* Date of Birth */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    Date of Birth
+                  </label>
+                  {editMode ? (
+                    <input
+                      type="date"
+                      value={formData.dob}
+                      onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiCalendar size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium">{profileLoading ? "…" : profile?.dob || "—"}</span>
+                    </div>
+                  )}
+                </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              {/* First Name */}
-              <div>
-                <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
-                  First Name
-                </label>
-                {editMode ? (
-                  <input
-                    type="text"
-                    value={formData.firstName}
-                    onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-                    className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
-                  />
-                ) : (
-                  <div className="flex items-center gap-3 h-11 px-4">
-                    <FiUser size={16} className="text-[#8a817b]" />
-                    <span className="text-[13px] font-medium">{firstName}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Last Name */}
-              <div>
-                <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
-                  Last Name
-                </label>
-                {editMode ? (
-                  <input
-                    type="text"
-                    value={formData.lastName}
-                    onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                    className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
-                  />
-                ) : (
-                  <div className="flex items-center gap-3 h-11 px-4">
-                    <FiUser size={16} className="text-[#8a817b]" />
-                    <span className="text-[13px] font-medium">{lastName}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Email */}
-              <div>
-                <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
-                  Email Address
-                </label>
-                {editMode ? (
-                  <input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
-                  />
-                ) : (
+                {/* Email */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    Email Address
+                  </label>
                   <div className="flex items-center gap-3 h-11 px-4">
                     <FiMail size={16} className="text-[#8a817b]" />
                     <span className="text-[13px] font-medium">{email}</span>
                   </div>
-                )}
-              </div>
+                </div>
 
-              {/* Phone */}
-              <div>
-                <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
-                  Phone Number
-                </label>
-                {editMode ? (
-                  <input
-                    type="tel"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
-                  />
-                ) : (
+                {/* Phone */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    Phone Number
+                  </label>
                   <div className="flex items-center gap-3 h-11 px-4">
                     <FiPhone size={16} className="text-[#8a817b]" />
                     <span className="text-[13px] font-medium">{phone}</span>
                   </div>
-                )}
-              </div>
-            </div>
-          </section>
+                </div>
 
-          {/* Account Details Card */}
-          {/* <section className={`${card} p-6 md:p-5`}>
+                {/* Street Address */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    Street Address
+                  </label>
+                  {editMode ? (
+                    <input
+                      type="text"
+                      value={formData.street_address}
+                      onChange={(e) => setFormData({ ...formData, street_address: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiMapPin size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium">{profileLoading ? "…" : profile?.street_address || "—"}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* City */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    City
+                  </label>
+                  {editMode ? (
+                    <input
+                      type="text"
+                      value={formData.city}
+                      onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiMapPin size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium">{profileLoading ? "…" : profile?.city || "—"}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* State */}
+                <div>
+                  <label className="block text-[11px] font-light text-[#8a817b] uppercase tracking-wider mb-2">
+                    State
+                  </label>
+                  {editMode ? (
+                    <input
+                      type="text"
+                      value={formData.state}
+                      onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                      className="w-full h-11 rounded-xl border border-[#efebe6] bg-white px-4 text-[13px] outline-none focus:border-[#f26a10] transition-colors"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3 h-11 px-4">
+                      <FiMapPin size={16} className="text-[#8a817b]" />
+                      <span className="text-[13px] font-medium">{profileLoading ? "…" : profile?.state || "—"}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Account Details Card */}
+            {/* <section className={`${card} p-6 md:p-5`}>
             <h3 className="text-[16px] font-semibold mb-5">Account Details</h3>
 
             <div className="space-y-4">
@@ -523,8 +717,8 @@ export default function ProfilePage() {
             </div>
           </section> */}
 
-          {/* Security Settings Card */}
-          {/* <section className={`${card} p-6 md:p-5`}>
+            {/* Security Settings Card */}
+            {/* <section className={`${card} p-6 md:p-5`}>
             <h3 className="text-[16px] font-semibold mb-5">Security Settings</h3>
 
             <div className="space-y-3">
@@ -562,8 +756,8 @@ export default function ProfilePage() {
             </div>
           </section> */}
 
-          {/* Logout Button (Mobile only - in drawer on desktop) */}
-          {/* <button
+            {/* Logout Button (Mobile only - in drawer on desktop) */}
+            {/* <button
             type="button"
             onClick={handleLogout}
             className="md:hidden flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#fee2e2] text-[13px] font-semibold text-[#dc2626] hover:bg-[#fecaca] transition-colors"
@@ -571,8 +765,8 @@ export default function ProfilePage() {
             <FiLogOut size={16} />
             Logout
           </button> */}
+          </div>
         </div>
-      </div>
       </div>
 
       {/* ===== Mobile Bottom Navigation Bar ===== */}
@@ -581,7 +775,7 @@ export default function ProfilePage() {
         className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-[#e8e3dc] bg-white/95 px-2 backdrop-blur-md shadow-[0_-4px_20px_rgba(0,0,0,0.06)] min-md:hidden"
       >
         <Link
-          to="/dashboard-v2"
+          to="/dashboard-app"
           className="flex flex-col items-center gap-1 py-1 px-3 text-[10.5px] font-medium text-[#8a817b] hover:text-[#f26a10] transition-colors"
         >
           <FiHome size={18} />
@@ -623,6 +817,26 @@ export default function ProfilePage() {
           <span>More</span>
         </button>
       </nav>
+      {/* ===== Toast ===== */}
+      {toast && (
+        <div
+          role={toast.type === "error" ? "alert" : "status"}
+          className={`fixed right-5 top-5 z-[60] flex max-w-sm items-center gap-2.5 rounded-xl px-4 py-3 text-[13px] font-medium text-white shadow-xl ${
+            toast.type === "success" ? "bg-emerald-600" : "bg-red-600"
+          }`}
+        >
+          {toast.type === "success" ? <FiCheckCircle size={16} className="shrink-0" /> : <FiX size={16} className="shrink-0" />}
+          <span className="flex-1">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="ml-1 rounded p-0.5 text-white/80 hover:bg-white/15 hover:text-white"
+          >
+            <FiX size={14} />
+          </button>
+        </div>
+      )}
       <CookieConsent />
     </div>
   );

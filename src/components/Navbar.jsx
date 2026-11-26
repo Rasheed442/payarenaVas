@@ -70,7 +70,7 @@ const Navbar = () => {
   const returnPath =
     location.state?.returnTo ||
     sessionStorage.getItem("returnTo") ||
-    "/dashboard-v2";
+    "/dashboard-app";
 
   useEffect(() => {
     if (location.pathname === "/") {

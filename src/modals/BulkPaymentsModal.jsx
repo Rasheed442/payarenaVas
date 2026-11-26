@@ -37,28 +37,28 @@ export default function BulkPaymentsModal({
   const openFilePicker = () => fileInputRef.current?.click();
 
 
- const handleFileChange = (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  processFile(file);
-  e.target.value = ""; // lets the user re-select the same file later
-};
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processFile(file);
+    e.target.value = ""; // lets the user re-select the same file later
+  };
 
 
-const processFile = (file) => {
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (!["xls", "xlsx"].includes(ext)) {
-    toast.error("Only Excel files (.xls, .xlsx) are allowed!");
-    return;
-  }
+  const processFile = (file) => {
+    const ext = file.name.split(".").pop().toLowerCase();
+    if (!["xls", "xlsx"].includes(ext)) {
+      toast.error("Only Excel files (.xls, .xlsx) are allowed!");
+      return;
+    }
 
-  if (file.size > 10 * 1024 * 1024) {
-    toast.error("File size exceeds 10MB");
-    return;
-  }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("File size exceeds 10MB");
+      return;
+    }
 
-  setSelectedFile(file);
-};
+    setSelectedFile(file);
+  };
 
   const handleDragOver = (e) => {
     e.preventDefault();
@@ -166,8 +166,8 @@ const processFile = (file) => {
   }, [initialState4, navigate]);
 
   return (
-    <div className="z-50 fixed inset-0 overflow-y-auto bg-black bg-opacity-50">
-      <div className="bg-white w-full mobile-sm:w-1/2 min-md2:w-[30%] min-h-screen flex flex-col absolute right-0 p-10">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]">
+      <div className="relative flex h-full w-full max-w-[460px] flex-col overflow-y-auto bg-white p-6 sm:p-10 shadow-2xl">
         <svg
           onClick={() => closeModal()}
           style={{
@@ -235,76 +235,75 @@ const processFile = (file) => {
                 <p className="text-[9px] text-orange font-semibold">Vending</p>
               </div>
             </div> */}
-       <form onSubmit={initiatePayment}>
-  {/* Single hidden input, outside the clickable dropzone */}
-  <input
-    type="file"
-    ref={fileInputRef}
-    accept=".xls,.xlsx"
-    className="hidden"
-    onChange={handleFileChange}
-  />
+            <form onSubmit={initiatePayment}>
+              {/* Single hidden input, outside the clickable dropzone */}
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept=".xls,.xlsx"
+                className="hidden"
+                onChange={handleFileChange}
+              />
 
-  <div
-    onClick={openFilePicker}
-    onDragOver={handleDragOver}
-    onDragLeave={handleDragLeave}
-    onDrop={handleDrop}
-    className={`border border-dashed rounded-[10px] pl-8 pr-6 py-4 flex justify-between items-center min-md2:w-[400px] mt-4 cursor-pointer ${
-      isDragging ? "border-orange bg-orange bg-opacity-10" : ""
-    }`}
-  >
-    <img src={DownloadIcon} className="h-6 w-6" alt="" />
+              <div
+                onClick={openFilePicker}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={`border border-dashed rounded-[10px] pl-8 pr-6 py-4 flex justify-between items-center min-md2:w-[400px] mt-4 cursor-pointer ${isDragging ? "border-orange bg-orange bg-opacity-10" : ""
+                  }`}
+              >
+                <img src={DownloadIcon} className="h-6 w-6" alt="" />
 
-    <div className="px-2 text-center">
-      {selectedFile ? (
-        <p className="font-medium text-[13px] text-[#030229] break-all">
-          {selectedFile.name}
-        </p>
-      ) : (
-        <>
-          <p className="font-medium text-[13px] text-[#030229]">
-            Select a file or drag and drop here
-          </p>
-          <p className="text-[#03022980] text-[12px]">
-            Ms Excel - file size no more than 10MB
-          </p>
-        </>
-      )}
-    </div>
+                <div className="px-2 text-center">
+                  {selectedFile ? (
+                    <p className="font-medium text-[13px] text-[#030229] break-all">
+                      {selectedFile.name}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="font-medium text-[13px] text-[#030229]">
+                        Select a file or drag and drop here
+                      </p>
+                      <p className="text-[#03022980] text-[12px]">
+                        Ms Excel - file size no more than 10MB
+                      </p>
+                    </>
+                  )}
+                </div>
 
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation(); // prevents the div's onClick from firing too
-        openFilePicker();
-      }}
-      className="border border-orange text-orange px-2 w-[80px] h-[29px] rounded-[5px] text-[10px] font-bold"
-    >
-      {selectedFile ? "CHANGE" : "SELECT FILE"}
-    </button>
-  </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation(); // prevents the div's onClick from firing too
+                    openFilePicker();
+                  }}
+                  className="border border-orange text-orange px-2 w-[80px] h-[29px] rounded-[5px] text-[10px] font-bold"
+                >
+                  {selectedFile ? "CHANGE" : "SELECT FILE"}
+                </button>
+              </div>
 
-  <div className="mt-1 flex justify-center">
-    <a
-      href="https://payarena.com:442/app/downloads/bulk-airtime.xlsx"
-      download
-      className="text-[#004663] font-medium text-[10px] underline text-center"
-    >
-      Download Excel format here
-    </a>
-  </div>
+              <div className="mt-1 flex justify-center">
+                <a
+                  href="https://payarena.com:442/app/downloads/bulk-airtime.xlsx"
+                  download
+                  className="text-[#004663] font-medium text-[10px] underline text-center"
+                >
+                  Download Excel format here
+                </a>
+              </div>
 
-  <div>
-    <button
-      type="submit"
-      disabled={!selectedFile}
-      className="bg-[#F58220] disabled:opacity-50 mobile:mt-0 md2:mt-6 min-md2:absolute min-md2:bottom-6 text-white px-4 py-3 w-full min-md2:w-[400px] h-[50px] rounded-[8px] text-[16px] font-bold"
-    >
-      PROCEED
-    </button>
-  </div>
-</form>
+              <div>
+                <button
+                  type="submit"
+                  disabled={!selectedFile}
+                  className="bg-[#F58220] disabled:opacity-50 mobile:mt-0 md2:mt-6 min-md2:absolute min-md2:bottom-6 text-white px-4 py-3 w-full min-md2:w-[400px] h-[50px] rounded-[8px] text-[16px] font-bold"
+                >
+                  PROCEED
+                </button>
+              </div>
+            </form>
           </>
         )}
         {initialState2 && (

@@ -76,7 +76,7 @@ export default function NewLogin() {
 
       if (kycVerified) {
         toast.success(result.message || "You’re signed in.");
-        navigate("/dashboard-v2");
+        navigate("/dashboard-app");
       } else {
         toast.info("Please complete your identity verification to continue.");
         navigate("/kyc-verification");

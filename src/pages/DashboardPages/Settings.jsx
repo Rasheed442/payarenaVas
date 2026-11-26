@@ -85,7 +85,7 @@ export default function SettingsPage() {
         </div>
 
         {/* PIN Change */}
-        <div>
+        {/* <div>
           <div
             onClick={() => setCurrent((prev) => (prev === "pinChange" ? "" : "pinChange"))}
             className="p-6 border-b border-[#F0F0F0] text-2xl flex justify-between items-center cursor-pointer"
@@ -98,7 +98,7 @@ export default function SettingsPage() {
               <Button text="CHANGE PIN" background="#F58220" color="#ffffff" height="50px" fontSize="13px" action={() => setModal4(true)} />
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* PIN Reset */}
         <div>

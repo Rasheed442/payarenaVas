@@ -1,7 +1,10 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import CryptoJS from "crypto-js";
+import { Building2, Check, ChevronDown, Search as LucideSearch } from "lucide-react";
 import http from "../helpers/http";
+import authFetch from "../helpers/authFetch";
 import { getGraphData } from "../store/services/Wallet";
 import { getDashboardData } from "../store/services/transactions";
 import CookieConsent from "../components/CookieConsent";
@@ -10,6 +13,9 @@ import {
   FiArrowLeft,
   FiArrowRight,
   FiBell,
+  FiCheckCircle,
+  FiChevronDown,
+  FiChevronsRight,
   FiClock,
   FiCreditCard,
   FiEye,
@@ -18,6 +24,7 @@ import {
   FiGrid,
   FiHeadphones,
   FiHome,
+  FiLock,
   FiLogOut,
   FiMenu,
   FiMoreHorizontal,
@@ -37,6 +44,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 import payarenaLogo from "../assets/images/logo.svg";
+import { getAvatar } from "../helpers/getAvatar";
 import defaultProfile from "../assets/images/profilePicture.png";
 
 /* ---------- Data ---------- */
@@ -155,7 +163,7 @@ export default function DashboardV2() {
   const firstName = user.FirstName?.toUpperCase()?.trim()?.split(/\s+/)[0] || "David";
   const lastName = user.LastName?.trim()?.split(/\s+/)[0] || "";
   const fullName = `${firstName} ${lastName}`;
-  const profilePhoto = user.ProfilePhoto || defaultProfile;
+
 
   // "home" = normal dashboard, "mall" = embedded Payarena Mall inside the dashboard
   const [activeView, setActiveView] = useState("home");
@@ -175,6 +183,302 @@ export default function DashboardV2() {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  // Fund Transfer modal states
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferStep, setTransferStep] = useState(1); // 1: details, 2: summary, 3: PIN
+  const [banks, setBanks] = useState([]);
+  const [banksLoading, setBanksLoading] = useState(false);
+  const [banksError, setBanksError] = useState("");
+  const [selectedBankCode, setSelectedBankCode] = useState("");
+  const [bankDropdownOpen, setBankDropdownOpen] = useState(false);
+  const [bankSearch, setBankSearch] = useState("");
+  const bankDropdownRef = useRef(null);
+  const [accountNumber, setAccountNumber] = useState("");
+  const [beneficiaryName, setBeneficiaryName] = useState("");
+  const [nameEnquiryLoading, setNameEnquiryLoading] = useState(false);
+  const [nameEnquiryError, setNameEnquiryError] = useState("");
+  const [transferAmount, setTransferAmount] = useState("");
+  const [transferNarration, setTransferNarration] = useState("");
+  const [commission, setCommission] = useState(0);
+  const [commissionLoading, setCommissionLoading] = useState(false);
+  const [transferPin, setTransferPin] = useState(["", "", "", "", "", ""]);
+  const transferPinRefs = useRef([]);
+  const [isProcessingTransfer, setIsProcessingTransfer] = useState(false);
+  const [transferToast, setTransferToast] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+
+  const profilePhoto = getAvatar(profile?.gender || user.Gender, user.ProfilePhoto || profile?.profile_photo);
+
+  const showTransferToast = (type, message) => {
+    setTransferToast({ type, message });
+    setTimeout(() => {
+      setTransferToast((prev) => (prev?.message === message ? null : prev));
+    }, 4500);
+  };
+
+  const getApiBaseUrl = () =>
+    (import.meta.env.VITE_BASE_URL || "https://payarena.com:442/").replace(/\/$/, "");
+
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem("token");
+    return {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await authFetch("/auth/me", {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        if (res.ok) {
+          const json = await res.json();
+          setProfile(json?.data || json);
+        }
+      } catch (e) {
+        console.error("[SettingsV2] /auth/me failed:", e);
+      } finally {
+        setProfileLoading(false);
+      }
+    })();
+  }, []);
+
+
+
+  const fetchBanks = async () => {
+    setBanksLoading(true);
+    setBanksError("");
+    try {
+      const res = await axios.get(`${getApiBaseUrl()}/transfer/banks`, {
+        headers: getAuthHeaders(),
+      });
+      const list = res.data?.Data || res.data?.data || [];
+      setBanks(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.error("Failed to fetch banks:", err);
+      setBanksError(
+        err.response?.data?.Message ||
+        err.response?.data?.message ||
+        "Could not load banks. Please try again."
+      );
+    } finally {
+      setBanksLoading(false);
+    }
+  };
+
+  const openTransferModal = () => {
+    setTransferStep(1);
+    setSelectedBankCode("");
+    setBankDropdownOpen(false);
+    setBankSearch("");
+    setAccountNumber("");
+    setBeneficiaryName("");
+    setNameEnquiryError("");
+    setTransferAmount("");
+    setTransferNarration("");
+    setCommission(0);
+    setTransferPin(["", "", "", "", "", ""]);
+    setTransferModalOpen(true);
+    if (banks.length === 0) {
+      fetchBanks();
+    }
+  };
+
+  const closeTransferModal = () => {
+    if (isProcessingTransfer) return;
+    setBankDropdownOpen(false);
+    setTransferModalOpen(false);
+  };
+
+  const selectedBank = useMemo(
+    () => banks.find((b) => String(b.Code) === String(selectedBankCode)) || null,
+    [banks, selectedBankCode]
+  );
+
+  const filteredBanks = useMemo(() => {
+    const q = bankSearch.trim().toLowerCase();
+    if (!q) return banks;
+    return banks.filter((b) => (b.Name || "").toLowerCase().includes(q));
+  }, [banks, bankSearch]);
+
+  // Close bank dropdown when clicking outside
+  useEffect(() => {
+    if (!bankDropdownOpen) return;
+    const handleOutside = (e) => {
+      if (bankDropdownRef.current && !bankDropdownRef.current.contains(e.target)) {
+        setBankDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [bankDropdownOpen]);
+
+  // Automatic Name Enquiry when bank is selected & 10-digit account number is entered
+  useEffect(() => {
+    if (!transferModalOpen || !selectedBankCode || accountNumber.length !== 10) {
+      setBeneficiaryName("");
+      setNameEnquiryError("");
+      return;
+    }
+
+    let cancelled = false;
+    const runNameEnquiry = async () => {
+      setNameEnquiryLoading(true);
+      setNameEnquiryError("");
+      setBeneficiaryName("");
+      try {
+        const res = await axios.post(
+          `${getApiBaseUrl()}/transfer/name-enquiry`,
+          { BankCode: selectedBankCode, AccountNumber: accountNumber },
+          { headers: getAuthHeaders() }
+        );
+        if (cancelled) return;
+        const data = res.data;
+        const name = data?.Data?.BeneficiaryName || data?.data?.BeneficiaryName || "";
+        if (data?.Success === false || !name) {
+          setNameEnquiryError(data?.Message || "Account name could not be verified.");
+        } else {
+          setBeneficiaryName(name);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setNameEnquiryError(
+          err.response?.data?.Message ||
+          err.response?.data?.message ||
+          "Account name verification failed."
+        );
+      } finally {
+        if (!cancelled) setNameEnquiryLoading(false);
+      }
+    };
+
+    runNameEnquiry();
+    return () => {
+      cancelled = true;
+    };
+  }, [transferModalOpen, selectedBankCode, accountNumber]);
+
+  // Fetch commission and proceed to Summary (Step 2)
+  const handleTransferContinue = async () => {
+    const cleanAmount = parseFloat(transferAmount);
+    if (!beneficiaryName || !cleanAmount || cleanAmount <= 0) return;
+
+    setCommissionLoading(true);
+    try {
+      const res = await axios.get(`${getApiBaseUrl()}/transfer/commission`, {
+        params: { amount: cleanAmount },
+        headers: getAuthHeaders(),
+      });
+      const fee = Number(res.data?.Data ?? res.data?.data ?? 0);
+      setCommission(Number.isFinite(fee) ? fee : 0);
+      setTransferStep(2);
+    } catch (err) {
+      showTransferToast(
+        "error",
+        err.response?.data?.Message ||
+        err.response?.data?.message ||
+        "Could not calculate transfer commission."
+      );
+    } finally {
+      setCommissionLoading(false);
+    }
+  };
+
+  const encryptTransferPin = (pinValue) => {
+    try {
+      const key = CryptoJS.enc.Utf8.parse("240B07179B22C8B5");
+      const iv = CryptoJS.enc.Utf8.parse("C267E4C6C84F1A40");
+      const encrypted = CryptoJS.AES.encrypt(
+        JSON.stringify({ Scheme: "wallet", Pin: pinValue }),
+        key,
+        { iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }
+      );
+      return encrypted.ciphertext.toString(CryptoJS.enc.Hex);
+    } catch (e) {
+      console.error("Error encrypting PIN:", e);
+      return "";
+    }
+  };
+
+  const handleProcessTransfer = async (enteredPin) => {
+    setIsProcessingTransfer(true);
+    try {
+      const cleanAmount = parseFloat(transferAmount);
+      const payload = {
+        BankCode: selectedBankCode,
+        AccountNumber: accountNumber,
+        BeneficiaryName: beneficiaryName,
+        Amount: cleanAmount,
+        Narration: transferNarration.trim() || "Fund Transfer",
+        Description: transferNarration.trim() || "Fund Transfer",
+        Commission: commission,
+        PaymentInformation: encryptTransferPin(enteredPin),
+      };
+
+      const res = await axios.post(`${getApiBaseUrl()}/transfer/process`, payload, {
+        headers: getAuthHeaders(),
+      });
+      const data = res.data;
+
+      if (data?.Success === false) {
+        showTransferToast("error", data?.Message || "Transfer failed.");
+        setTransferPin(["", "", "", "", "", ""]);
+        setTimeout(() => transferPinRefs.current[0]?.focus(), 60);
+        return;
+      }
+
+      showTransferToast("success", data?.Message || "Transfer successful!");
+      setTransferModalOpen(false);
+      setTransferPin(["", "", "", "", "", ""]);
+
+      // Refresh balance & recent transactions
+      try {
+        const [balanceRes, transactionsRes] = await Promise.all([
+          http().get("/wallet/balance"),
+          http().get("/transaction/list"),
+        ]);
+        setBalance(balanceRes.data?.Data || balanceRes.data);
+        const trxData = transactionsRes.data?.Data || transactionsRes.data?.data || transactionsRes.data || [];
+        setTransactions(Array.isArray(trxData) ? trxData : []);
+      } catch {
+        /* ignore background refresh errors */
+      }
+    } catch (err) {
+      const errData = err.response?.data;
+      showTransferToast(
+        "error",
+        errData?.Message || errData?.message || errData?.error || "Transfer failed. Please try again."
+      );
+      setTransferPin(["", "", "", "", "", ""]);
+      setTimeout(() => transferPinRefs.current[0]?.focus(), 60);
+    } finally {
+      setIsProcessingTransfer(false);
+    }
+  };
+
+  const handleTransferPinChange = (index, value) => {
+    const clean = value.replace(/\D/g, "").slice(-1);
+    const next = [...transferPin];
+    next[index] = clean;
+    setTransferPin(next);
+
+    if (clean && index < 5) transferPinRefs.current[index + 1]?.focus();
+    if (clean && next.filter(Boolean).length === 6) {
+      handleProcessTransfer(next.join(""));
+    }
+  };
+
+  const handleTransferPinKeyDown = (index, e) => {
+    if (e.key === "Backspace" && !transferPin[index] && index > 0) {
+      transferPinRefs.current[index - 1]?.focus();
+    }
+  };
 
   const openMall = () => {
     // Build the URL at open time so the latest token is always used
@@ -430,10 +734,10 @@ export default function DashboardV2() {
       <Link
         key={label}
         to={to}
-        state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
+        state={{ fromDashboard: true, returnTo: "/dashboard-app" }}
         onClick={() => {
           sessionStorage.setItem("fromDashboard", "true");
-          sessionStorage.setItem("returnTo", "/dashboard-v2");
+          sessionStorage.setItem("returnTo", "/dashboard-app");
           setMobileMenuOpen(false);
         }}
         className={`${base} ${idle}`}
@@ -454,7 +758,7 @@ export default function DashboardV2() {
         style={{ height: "calc(100vh - 2rem)" }}
       >
         <Link
-          to="/dashboard-v2"
+          to="/dashboard-app"
           onClick={goHome}
           aria-label="Payarena home"
           className="flex items-center px-1.5 pt-1"
@@ -514,7 +818,7 @@ export default function DashboardV2() {
       >
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
           <Link
-            to="/dashboard-v2"
+            to="/dashboard-app"
             onClick={() => {
               goHome();
               setMobileMenuOpen(false);
@@ -580,7 +884,7 @@ export default function DashboardV2() {
               >
                 <FiMenu size={18} />
               </button>
-              <Link to="/dashboard-v2" aria-label="Payarena home">
+              <Link to="/dashboard-app" aria-label="Payarena home">
                 <img src={payarenaLogo} alt="Payarena" className="h-7 w-auto object-contain" />
               </Link>
             </div>
@@ -611,9 +915,9 @@ export default function DashboardV2() {
               onChange={(e) => setSearch(e.target.value)}
               className="min-w-0 flex-1 bg-transparent text-[13px] placeholder:font-light outline-none placeholder:text-[#8a817b]"
             />
-            <kbd className="rounded-md bg-[#f2f0ee] px-2 py-1 text-[10px] font-semibold text-[#8a817b] md:hidden">
+            {/* <kbd className="rounded-md bg-[#f2f0ee] px-2 py-1 text-[10px] font-semibold text-[#8a817b] md:hidden">
               ⌘ K
-            </kbd>
+            </kbd> */}
           </label>
 
           <div className="flex md:hidden ml-auto items-center gap-2.5">
@@ -629,7 +933,7 @@ export default function DashboardV2() {
               <img src={profilePhoto} alt="Profile" className="h-8 w-8 rounded-lg object-cover" />
               <div className="leading-tight">
                 <p className="text-[12.5px] font-semibold">{fullName}</p>
-                <p className="text-[10.5px] text-[#8a817b]">Tier 2 account</p>
+                <p className="text-[10.5px] text-[#8a817b]">{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</p>
               </div>
             </div>
           </div>
@@ -809,25 +1113,26 @@ export default function DashboardV2() {
                   <div className="relative mt-5 sm:mt-6 grid grid-cols-3 gap-2 sm:gap-3">
                     <Link
                       to="/wallet"
-                      state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
+                      state={{ fromDashboard: true, returnTo: "/dashboard-app" }}
                       onClick={() => {
                         sessionStorage.setItem("fromDashboard", "true");
-                        sessionStorage.setItem("returnTo", "/dashboard-v2");
+                        sessionStorage.setItem("returnTo", "/dashboard-app");
                       }}
                       className="flex h-10 sm:h-11 min-w-0 items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-white px-1 sm:px-2 text-[11px] sm:text-[12px] min-md:text-[12.5px] font-medium text-[#e04e05] hover:bg-white/90"
                     >
                       <FiPlus size={14} className="shrink-0" />
                       <span className="truncate">Add money</span>
                     </Link>
-                    <Link
-                      to="#"
-                      className="flex h-10 sm:h-11 min-w-0 items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-1 sm:px-2 text-[11px] sm:text-[12px] min-md:text-[12.5px] font-medium hover:bg-white/25"
+                    <button
+                      type="button"
+                      onClick={openTransferModal}
+                      className="flex h-10 sm:h-11 min-w-0 items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-1 sm:px-2 text-[11px] sm:text-[12px] min-md:text-[12.5px] font-medium hover:bg-white/25 cursor-pointer"
                     >
                       <FiRepeat size={14} className="shrink-0" />
                       <span className="truncate">Transfer</span>
-                    </Link>
+                    </button>
                     <Link
-                      to="#"
+                      to="/transaction-history"
                       className="flex h-10 sm:h-11 min-w-0 items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-white/15 px-1 sm:px-2 text-[11px] sm:text-[12px] min-md:text-[12.5px] font-medium hover:bg-white/25"
                     >
                       <FiClock size={14} className="shrink-0" />
@@ -839,27 +1144,45 @@ export default function DashboardV2() {
                 {/* Quick actions */}
                 <section>
                   <div className="grid grid-cols-5 gap-2 sm:gap-3 min-md:flex min-md:items-center min-md:justify-center min-md:gap-4">
-                    {quickActions.map(({ label, icon: Icon, fg, bg, href, muted }) => (
-                      <Link
-                        key={label}
-                        to={href}
-                        state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
-                        onClick={() => {
-                          sessionStorage.setItem("fromDashboard", "true");
-                          sessionStorage.setItem("returnTo", "/dashboard-v2");
-                        }}
-                        className={`${card} flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-1 py-3 sm:px-3 sm:py-4 min-md:px-7 min-md2:px-9 min-md:py-5 text-[11px] sm:text-[11.5px] min-md:text-[12px] font-medium transition-shadow hover:shadow-md ${muted ? "text-[#8a817b]" : ""
-                          }`}
-                      >
-                        <span
-                          className="flex h-9 w-9 sm:h-10 sm:w-10 min-md:h-11 min-md:w-11 items-center justify-center rounded-xl"
-                          style={{ color: fg, backgroundColor: bg }}
+                    {quickActions.map(({ label, icon: Icon, fg, bg, href, muted }) =>
+                      label === "Transfer" ? (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={openTransferModal}
+                          className={`${card} flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-1 py-3 sm:px-3 sm:py-4 min-md:px-7 min-md2:px-9 min-md:py-5 text-[11px] sm:text-[11.5px] min-md:text-[12px] font-medium transition-shadow hover:shadow-md cursor-pointer ${muted ? "text-[#8a817b]" : ""
+                            }`}
                         >
-                          <Icon size={17} />
-                        </span>
-                        <span className="truncate w-full text-center">{label}</span>
-                      </Link>
-                    ))}
+                          <span
+                            className="flex h-9 w-9 sm:h-10 sm:w-10 min-md:h-11 min-md:w-11 items-center justify-center rounded-xl"
+                            style={{ color: fg, backgroundColor: bg }}
+                          >
+                            <Icon size={17} />
+                          </span>
+                          <span className="truncate w-full text-center">{label}</span>
+                        </button>
+                      ) : (
+                        <Link
+                          key={label}
+                          to={href}
+                          state={{ fromDashboard: true, returnTo: "/dashboard-app" }}
+                          onClick={() => {
+                            sessionStorage.setItem("fromDashboard", "true");
+                            sessionStorage.setItem("returnTo", "/dashboard-app");
+                          }}
+                          className={`${card} flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-1 py-3 sm:px-3 sm:py-4 min-md:px-7 min-md2:px-9 min-md:py-5 text-[11px] sm:text-[11.5px] min-md:text-[12px] font-medium transition-shadow hover:shadow-md ${muted ? "text-[#8a817b]" : ""
+                            }`}
+                        >
+                          <span
+                            className="flex h-9 w-9 sm:h-10 sm:w-10 min-md:h-11 min-md:w-11 items-center justify-center rounded-xl"
+                            style={{ color: fg, backgroundColor: bg }}
+                          >
+                            <Icon size={17} />
+                          </span>
+                          <span className="truncate w-full text-center">{label}</span>
+                        </Link>
+                      )
+                    )}
                   </div>
                 </section>
 
@@ -892,10 +1215,10 @@ export default function DashboardV2() {
 
                   <Link
                     to="/payment/airtime_recharge"
-                    state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
+                    state={{ fromDashboard: true, returnTo: "/dashboard-app" }}
                     onClick={() => {
                       sessionStorage.setItem("fromDashboard", "true");
-                      sessionStorage.setItem("returnTo", "/dashboard-v2");
+                      sessionStorage.setItem("returnTo", "/dashboard-app");
                     }}
                     className="relative flex min-h-[150px] flex-col justify-between overflow-hidden rounded-2xl bg-[#fdeee3] p-5"
                   >
@@ -948,8 +1271,8 @@ export default function DashboardV2() {
                 {/* Recent activity */}
                 <section className={`${card} p-5 md:p-4`}>
                   <div className="flex items-center justify-between">
-                    <h2 className="text-[16px] md:text-[15px] font-light">Recent Transaction</h2>
-                    <Link to="#" className="text-[12px] font-semibold text-[#e04e05] hover:underline">
+                    <h2 className="text-[16px] md:text-[15px] font-light">Transaction</h2>
+                    <Link to="/transaction-history" className="text-[12px] font-semibold text-[#e04e05] hover:underline">
                       See all
                     </Link>
                   </div>
@@ -1026,7 +1349,7 @@ export default function DashboardV2() {
         className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-[#e8e3dc] bg-white/95 px-2 backdrop-blur-md shadow-[0_-4px_20px_rgba(0,0,0,0.06)] min-md:hidden"
       >
         <Link
-          to="/dashboard-v2"
+          to="/dashboard-app"
           className="flex flex-col items-center gap-1 py-1 px-3 text-[10.5px] font-medium text-[#f26a10] transition-colors"
         >
           <FiHome size={18} />
@@ -1035,10 +1358,10 @@ export default function DashboardV2() {
 
         <Link
           to="/payment/airtime_recharge"
-          state={{ fromDashboard: true, returnTo: "/dashboard-v2" }}
+          state={{ fromDashboard: true, returnTo: "/dashboard-app" }}
           onClick={() => {
             sessionStorage.setItem("fromDashboard", "true");
-            sessionStorage.setItem("returnTo", "/dashboard-v2");
+            sessionStorage.setItem("returnTo", "/dashboard-app");
           }}
           className="flex flex-col items-center gap-1 py-1 px-3 text-[10.5px] font-medium text-[#8a817b] hover:text-[#f26a10] transition-colors"
         >
@@ -1059,13 +1382,14 @@ export default function DashboardV2() {
           </span>
         </a>
 
-        <Link
-          to="/transfers"
+        <button
+          type="button"
+          onClick={openTransferModal}
           className="flex flex-col items-center gap-1 py-1 px-3 text-[10.5px] font-medium text-[#8a817b] hover:text-[#f26a10] transition-colors"
         >
           <FiSend size={18} />
           <span>Send</span>
-        </Link>
+        </button>
 
         <button
           type="button"
@@ -1076,6 +1400,419 @@ export default function DashboardV2() {
           <span>More</span>
         </button>
       </nav>
+
+      {/* ===== Top-right Toast Notification ===== */}
+      {transferToast && (
+        <div
+          role={transferToast.type === "error" ? "alert" : "status"}
+          className={`fixed right-5 top-5 z-[60] flex max-w-sm items-center gap-2.5 rounded-xl px-4 py-3 text-[13px] font-medium text-white shadow-xl ${transferToast.type === "success" ? "bg-emerald-600" : "bg-red-600"
+            }`}
+        >
+          {transferToast.type === "success" ? (
+            <FiCheckCircle size={16} className="shrink-0" />
+          ) : (
+            <FiX size={16} className="shrink-0" />
+          )}
+          <span className="flex-1">{transferToast.message}</span>
+          <button
+            type="button"
+            onClick={() => setTransferToast(null)}
+            aria-label="Dismiss notification"
+            className="ml-1 rounded p-0.5 text-white/80 hover:bg-white/15 hover:text-white"
+          >
+            <FiX size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* ===== Fund Transfer Modal ===== */}
+      {transferModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fund-transfer-title"
+        >
+          <div className="w-full max-w-[440px] rounded-2xl bg-white p-6 shadow-2xl border border-[#efebe6]">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between">
+              <h2 id="fund-transfer-title" className="text-[20px] font-semibold tracking-tight text-[#1a1210]">
+                Fund Transfer
+              </h2>
+              <button
+                type="button"
+                onClick={closeTransferModal}
+                disabled={isProcessingTransfer}
+                aria-label="Close modal"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f6f3ee] text-[#8a817b] hover:bg-[#ede8e1] hover:text-[#1a1210] transition-colors disabled:opacity-50"
+              >
+                <FiX size={16} />
+              </button>
+            </div>
+
+            {/* 3-Step Progress Line */}
+            <div className="mt-4 h-[2px] w-full overflow-hidden rounded-full bg-[#efebe6]">
+              <div
+                className="h-full bg-[#f26a10] transition-all duration-300"
+                style={{ width: transferStep === 1 ? "40%" : transferStep === 2 ? "75%" : "100%" }}
+              />
+            </div>
+
+            {transferStep === 1 && (
+              <div className="mt-6 space-y-5">
+                {/* Select Bank (Lucide React searchable dropdown) */}
+                <div ref={bankDropdownRef} className="relative">
+                  <label htmlFor="transfer-bank-trigger" className="block text-[12px] font-medium text-[#8a817b] mb-1.5">
+                    Bank Name
+                  </label>
+                  <button
+                    id="transfer-bank-trigger"
+                    type="button"
+                    disabled={banksLoading}
+                    onClick={() => setBankDropdownOpen((o) => !o)}
+                    aria-expanded={bankDropdownOpen}
+                    aria-haspopup="listbox"
+                    className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-all ${bankDropdownOpen
+                      ? "border-[#f26a10] bg-white ring-2 ring-[#f26a10]/15"
+                      : "border-[#e8e3dc] bg-[#faf8f5] hover:border-[#d9d3cb]"
+                      } disabled:opacity-60`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#fff0e6] text-[#f26a10]">
+                        <Building2 className="h-4 w-4" />
+                      </span>
+                      <span className={`truncate text-[14px] font-medium ${selectedBank ? "text-[#1a1210]" : "text-[#8a817b]"}`}>
+                        {banksLoading
+                          ? "Loading banks..."
+                          : selectedBank
+                            ? selectedBank.Name
+                            : "Select Bank"}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#8a817b] transition-transform duration-200 ${bankDropdownOpen ? "rotate-180 text-[#f26a10]" : ""
+                        }`}
+                    />
+                  </button>
+
+                  {bankDropdownOpen && !banksLoading && (
+                    <div className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-xl border border-[#e8e3dc] bg-white shadow-xl">
+                      <div className="border-b border-[#efebe6] p-2">
+                        <div className="flex items-center gap-2 rounded-lg border border-[#e8e3dc] bg-[#faf8f5] px-2.5 py-1.5 focus-within:border-[#f26a10] focus-within:bg-white">
+                          <LucideSearch className="h-3.5 w-3.5 shrink-0 text-[#8a817b]" />
+                          <input
+                            type="text"
+                            autoFocus
+                            value={bankSearch}
+                            onChange={(e) => setBankSearch(e.target.value)}
+                            placeholder="Search bank..."
+                            className="w-full bg-transparent text-[13px] text-[#1a1210] outline-none placeholder:text-[#a39a93]"
+                          />
+                        </div>
+                      </div>
+                      <ul
+                        role="listbox"
+                        className="max-h-52 overflow-y-auto py-1 [scrollbar-width:thin]"
+                      >
+                        {filteredBanks.length === 0 ? (
+                          <li className="px-3.5 py-3 text-center text-[12.5px] text-[#8a817b]">
+                            No banks match "{bankSearch}"
+                          </li>
+                        ) : (
+                          filteredBanks.map((bank) => {
+                            const isSelected = String(bank.Code) === String(selectedBankCode);
+                            return (
+                              <li key={bank.Code}>
+                                <button
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  onClick={() => {
+                                    setSelectedBankCode(bank.Code);
+                                    setBankDropdownOpen(false);
+                                    setBankSearch("");
+                                    setAccountNumber("");
+                                    setBeneficiaryName("");
+                                    setNameEnquiryError("");
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[13.5px] transition-colors ${isSelected
+                                    ? "bg-[#fff0e6] font-semibold text-[#e04e05]"
+                                    : "text-[#1a1210] hover:bg-[#faf8f5]"
+                                    }`}
+                                >
+                                  <span className="flex min-w-0 items-center gap-2.5">
+                                    <Building2 className={`h-4 w-4 shrink-0 ${isSelected ? "text-[#e04e05]" : "text-[#8a817b]"}`} />
+                                    <span className="truncate">{bank.Name}</span>
+                                  </span>
+                                  {isSelected && <Check className="h-4 w-4 shrink-0 text-[#e04e05]" />}
+                                </button>
+                              </li>
+                            );
+                          })
+                        )}
+                      </ul>
+                    </div>
+                  )}
+
+                  {banksError && (
+                    <div className="mt-2 flex items-center justify-between text-[12px] text-red-600">
+                      <span>{banksError}</span>
+                      <button
+                        type="button"
+                        onClick={fetchBanks}
+                        className="font-semibold text-[#f26a10] hover:underline"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Account Number Input (appears under Select Bank after choosing bank) */}
+                {selectedBankCode && (
+                  <div>
+                    <label htmlFor="transfer-account-number" className="block text-[12px] font-medium text-[#8a817b] mb-1.5">
+                      Account Number
+                    </label>
+                    <input
+                      id="transfer-account-number"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={accountNumber}
+                      onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      placeholder="Enter 10-digit account number"
+                      className="w-full border-b border-[#d9d3cb] bg-transparent py-2.5 text-[14px] font-medium text-[#1a1210] outline-none transition-colors focus:border-[#f26a10] placeholder:text-[#b8b0a8]"
+                    />
+                    {nameEnquiryLoading && (
+                      <p className="mt-1.5 flex items-center gap-2 text-[12px] text-[#f26a10]">
+                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#f26a10]/30 border-t-[#f26a10]" />
+                        Verifying account name...
+                      </p>
+                    )}
+                    {nameEnquiryError && (
+                      <p className="mt-1.5 text-[12px] font-medium text-red-600">{nameEnquiryError}</p>
+                    )}
+                  </div>
+                )}
+
+                {/* After successful name inquiry: Beneficiary Name, Amount, Description */}
+                {beneficiaryName && (
+                  <>
+                    <div>
+                      <label htmlFor="transfer-beneficiary" className="block text-[12px] font-medium text-[#8a817b] mb-1.5">
+                        Beneficiary Name
+                      </label>
+                      <input
+                        id="transfer-beneficiary"
+                        type="text"
+                        readOnly
+                        value={beneficiaryName}
+                        className="w-full border-b border-[#d9d3cb] bg-transparent py-2.5 text-[14px] font-semibold text-[#1a1210] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="transfer-amount" className="block text-[12px] font-medium text-[#8a817b] mb-1.5">
+                        Amount
+                      </label>
+                      <input
+                        id="transfer-amount"
+                        type="text"
+                        inputMode="decimal"
+                        value={transferAmount}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/[^0-9.]/g, "");
+                          if ((val.match(/\./g) || []).length <= 1) setTransferAmount(val);
+                        }}
+                        placeholder="0.00"
+                        className="w-full border-b border-[#d9d3cb] bg-transparent py-2.5 text-[14px] font-medium text-[#1a1210] outline-none transition-colors focus:border-[#f26a10] placeholder:text-[#b8b0a8]"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="transfer-description" className="block text-[12px] font-medium text-[#8a817b] mb-1.5">
+                        Description
+                      </label>
+                      <input
+                        id="transfer-description"
+                        type="text"
+                        value={transferNarration}
+                        onChange={(e) => setTransferNarration(e.target.value)}
+                        placeholder="Enter description"
+                        className="w-full border-b border-[#d9d3cb] bg-transparent py-2.5 text-[14px] text-[#1a1210] outline-none transition-colors focus:border-[#f26a10] placeholder:text-[#b8b0a8]"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {/* Continue Button */}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    disabled={
+                      !beneficiaryName ||
+                      !transferAmount ||
+                      parseFloat(transferAmount) <= 0 ||
+                      commissionLoading
+                    }
+                    onClick={handleTransferContinue}
+                    className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-semibold text-white transition-all ${beneficiaryName && transferAmount && parseFloat(transferAmount) > 0 && !commissionLoading
+                      ? "bg-gradient-to-r from-[#f56a10] to-[#e04e05] shadow-[0_6px_18px_rgba(242,106,16,0.28)] hover:brightness-105 cursor-pointer"
+                      : "bg-[#f26a10]/45 cursor-not-allowed"
+                      }`}
+                  >
+                    {commissionLoading ? (
+                      <>
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                        <span>Calculating fee...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Continue</span>
+                        <FiChevronsRight size={17} />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {transferStep === 2 && (
+              <div className="mt-6">
+                <h3 className="text-center text-[18px] font-semibold text-[#1a1210]">Summary</h3>
+
+                {/* From -> Amount -> To Visual Header */}
+                <div className="mt-5 grid grid-cols-3 items-center gap-2 text-[12px]">
+                  <div className="min-w-0 text-left">
+                    <p className="text-[11px] text-[#8a817b]">From</p>
+                    <p className="mt-0.5 font-mono text-[13px] font-bold text-[#1a1210] truncate">
+                      {user.WalletNumber || user.AccountNumber || "Wallet"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#5d544e] truncate">{fullName}</p>
+                  </div>
+
+                  <div className="flex flex-col items-center justify-center">
+                    <p className="text-[15px] font-bold text-[#1a1210]">
+                      ₦{parseFloat(transferAmount || "0").toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                    <div className="mt-1.5 flex w-full items-center justify-center">
+                      <span className="h-2 w-2 rounded-full bg-[#f26a10]" />
+                      <span className="h-[2px] flex-1 bg-[#f26a10]" />
+                      <span className="h-2 w-2 rounded-full bg-[#f26a10]" />
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 text-right">
+                    <p className="text-[11px] text-[#8a817b]">To</p>
+                    <p className="mt-0.5 font-mono text-[13px] font-bold text-[#1a1210] truncate">
+                      {accountNumber}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#5d544e] truncate">{beneficiaryName}</p>
+                  </div>
+                </div>
+
+                {/* Breakdown rows */}
+                <div className="mt-6 divide-y divide-[#efebe6] border-t border-b border-[#efebe6] text-[13px]">
+                  <div className="flex items-center justify-between py-3">
+                    <span className="text-[#8a817b]">Bank</span>
+                    <span className="font-medium text-[#1a1210]">{selectedBank?.Name}</span>
+                  </div>
+                  <div className="flex items-center justify-between py-3">
+                    <span className="text-[#8a817b]">Narration</span>
+                    <span className="font-medium text-[#1a1210]">{transferNarration.trim() || "—"}</span>
+                  </div>
+                  <div className="flex items-center justify-between py-3">
+                    <span className="text-[#8a817b]">Commission</span>
+                    <span className="font-medium text-[#1a1210]">
+                      ₦{commission.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-3.5">
+                    <span className="font-semibold text-[#1a1210]">Total Debit</span>
+                    <span className="text-[15px] font-bold text-[#1a1210]">
+                      ₦{(parseFloat(transferAmount || "0") + commission).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-6 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setTransferStep(1)}
+                    className="flex h-12 w-24 shrink-0 items-center justify-center rounded-xl border border-[#e8e3dc] bg-white text-[13.5px] font-semibold text-[#1a1210] hover:bg-[#f6f3ee] transition-colors"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTransferPin(["", "", "", "", "", ""]);
+                      setTransferStep(3);
+                      setTimeout(() => transferPinRefs.current[0]?.focus(), 100);
+                    }}
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f56a10] to-[#e04e05] text-[14px] font-semibold text-white shadow-[0_6px_18px_rgba(242,106,16,0.28)] hover:brightness-105 transition-all cursor-pointer"
+                  >
+                    <span>Transfer</span>
+                    <FiChevronsRight size={17} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {transferStep === 3 && (
+              <div className="mt-6 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff0e6] text-[#f26a10]">
+                  <FiLock size={22} />
+                </div>
+                <h3 className="mt-4 text-[17px] font-semibold text-[#1a1210]">Enter Transaction PIN</h3>
+                <p className="mt-1 text-[12.5px] text-[#8a817b]">
+                  Confirm transfer of ₦{(parseFloat(transferAmount || "0") + commission).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} to {beneficiaryName}
+                </p>
+
+                <div className="mt-6 flex items-center justify-center gap-2 sm:gap-2.5">
+                  {[0, 1, 2, 3, 4, 5].map((idx) => (
+                    <input
+                      key={idx}
+                      ref={(el) => (transferPinRefs.current[idx] = el)}
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={1}
+                      disabled={isProcessingTransfer}
+                      aria-label={`PIN digit ${idx + 1}`}
+                      value={transferPin[idx]}
+                      onChange={(e) => handleTransferPinChange(idx, e.target.value)}
+                      onKeyDown={(e) => handleTransferPinKeyDown(idx, e)}
+                      className={`h-11 w-11 sm:h-12 sm:w-12 rounded-xl border text-center text-[18px] font-bold text-[#1a1210] outline-none transition ${transferPin[idx]
+                        ? "border-[#f26a10] bg-[#fff0e6]/50"
+                        : "border-[#d9d3cb] bg-white focus:border-[#f26a10] focus:ring-2 focus:ring-[#f26a10]/20"
+                        } ${isProcessingTransfer ? "opacity-50 cursor-not-allowed" : ""}`}
+                    />
+                  ))}
+                </div>
+
+                {isProcessingTransfer && (
+                  <div className="mt-4 flex items-center justify-center gap-2 text-[13px] font-semibold text-[#f26a10]">
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#f26a10]/30 border-t-[#f26a10]" />
+                    <span>Processing transfer...</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isProcessingTransfer}
+                  onClick={() => setTransferStep(2)}
+                  className="mt-6 text-[13px] font-semibold text-[#8a817b] hover:text-[#1a1210] disabled:opacity-50"
+                >
+                  Back to Summary
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <CookieConsent />
     </div>
   );

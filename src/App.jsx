@@ -57,6 +57,7 @@ import AuthReceiver from "./pages/AuthReceiver";
 import WalletPage from "./pages/WalletPage";
 import ProfilePage from "./pages/DashboardPages/Profile";
 import SettingsV2Page from "./pages/DashboardPages/SettingsV2";
+import TransactionHistoryV2 from "./pages/DashboardPages/TransactionHistoryV2";
 import KycVerification from "./pages/KycVerification";
 
 const About = lazy(() => import("./pages/About"));
@@ -216,7 +217,7 @@ export const router = createBrowserRouter([
         children: [{ path: "/dashboard", element: <HomePage /> }],
       },
       {
-        path: "/dashboard-v2",
+        path: "/dashboard-app",
         element: <DashboardV2 />,
       },
       {
@@ -230,6 +231,10 @@ export const router = createBrowserRouter([
       {
         path: "/settings-v2",
         element: <SettingsV2Page />,
+      },
+      {
+        path: "/transaction-history",
+        element: <TransactionHistoryV2 />,
       },
       {
         path: "/kyc-verification",

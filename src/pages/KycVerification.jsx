@@ -414,7 +414,7 @@ export default function KycVerification() {
 
       localStorage.setItem("kycVerified", "true");
       toast.success(result.message || "Your identity has been verified.");
-      navigate("/dashboard-v2", { replace: true });
+      navigate("/dashboard-app", { replace: true });
     } catch (error) {
       const message =
         error instanceof TypeError

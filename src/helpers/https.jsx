@@ -1,4 +1,5 @@
 import axios from "axios";
+import { attachRefreshInterceptor } from "./http";
 
 const https = () => {
     let options = {
@@ -9,10 +10,11 @@ const https = () => {
             "Access-Control-Allow-Origin": "*",
         },
     };
-    if (localStorage.getItem("token")) {
-        options.headers.Authorization = `Bearer ${localStorage.getItem("token")}`;
+    const token = localStorage.getItem("token") || localStorage.getItem("mall-token");
+    if (token) {
+        options.headers.Authorization = `Bearer ${token}`;
     }
-    return axios.create(options);
+    return attachRefreshInterceptor(axios.create(options));
 };
 
 export default https;

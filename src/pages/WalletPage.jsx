@@ -548,9 +548,9 @@ export default function WalletPage() {
       };
 
       // Build the full URL explicitly from the env variable so it is always correct
-      const baseUrl = (import.meta.env.VITE_BASE_URL || "https://payarena.com:442/").replace(/\/$/, "");
+      const baseUrl = (import.meta.env.VITE_BASE_URL || "https://backend.payarena.com/").replace(/\/$/, "");
       const token = localStorage.getItem("token");
-      const res = await axios.post(`https://payarena.com:442/mobile/credit-wallet`, payload, {
+      const res = await axios.post(`https://backend.payarena.com/mobile/credit-wallet`, payload, {
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",

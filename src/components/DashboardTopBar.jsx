@@ -1,12 +1,18 @@
-import React from "react";
+import React, { useState } from "react";
 import Profile from "../assets/images/profilePicture.png";
 import { useProfile } from "../context/ProfileProvider";
-
+import {
+  Search,
+  CalendarDays,
+  ChevronDown,
+  LogOut,
+  X,
+  AlertTriangle,
+} from "lucide-react";
 
 export default function DashboardTopBar() {
   const { profileFirstName, profileLastName, profilePic } = useProfile();
-  // const [firstName, setFirstName] = useState();
-  // const [lastName, setLastName] = useState();
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const logout = () => {
     localStorage.removeItem("token");
@@ -14,81 +20,104 @@ export default function DashboardTopBar() {
     window.location.href = "/login";
   };
 
-  // useEffect(() => {
-  //   const storedUser = localStorage.getItem("userDetails");
-  //   if (storedUser) {
-  //     const parsedUser = JSON.parse(storedUser);
-  //     setFirstName(parsedUser.FirstName || "");
-  //     setLastName(parsedUser.Surname || "");
-  //   }
-  // }, []);
+  const todayLabel = new Date().toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
   return (
-    <div className="flex items-center justify-between gap-6 px-6 py-4 md2:flex-col md2:items-stretch md2:gap-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <input
-          type="text"
-          className="h-[46px] min-w-0 max-w-[812px] flex-1 rounded-lg border border-[#E3E3E8] bg-white px-4 text-sm text-[#464255] outline-none transition focus:border-[#F58220]"
-          placeholder="Search institutions, users, or transactions..."
-        />
-        <div className="flex h-[46px] w-[132px] shrink-0 items-center justify-between rounded-lg border border-[#E3E3E8] bg-white px-3">
-          <span>
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <g clip-path="url(#clip0_564_3289)">
-                <path
-                  d="M14.25 2.25H13.5V0.75H12V2.25H6V0.75H4.5V2.25H3.75C2.925 2.25 2.25 2.925 2.25 3.75V14.25C2.25 15.075 2.925 15.75 3.75 15.75H14.25C15.075 15.75 15.75 15.075 15.75 14.25V3.75C15.75 2.925 15.075 2.25 14.25 2.25ZM14.25 14.25H3.75V6.75H14.25V14.25ZM3.75 5.25V3.75H14.25V5.25H3.75ZM5.25 8.25H12.75V9.75H5.25V8.25ZM5.25 11.25H10.5V12.75H5.25V11.25Z"
-                  fill="#464255"
-                />
-              </g>
-              <defs>
-                <clipPath id="clip0_564_3289">
-                  <rect width="18" height="18" fill="white" />
-                </clipPath>
-              </defs>
-            </svg>
-          </span>
-          <p className="text-sm text-[#464255] font-medium">Today</p>
-          <span>
-            <svg
-              width="12"
-              height="6"
-              viewBox="0 0 12 6"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M1.5 0.75L6 5.25L10.5 0.75"
-                stroke="#464255"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </span>
+    <>
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-6 border-b border-[#efebe6] bg-[#F8F8F9]/85 px-6 py-4 backdrop-blur-md">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="relative w-full max-w-[420px]">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8a817b]"
+            />
+            <input
+              type="text"
+              className="h-[42px] w-full rounded-xl border border-[#E3E3E8] bg-white pl-10 pr-4 text-sm text-[#464255] shadow-[0_1px_2px_rgba(26,18,16,0.04)] outline-none transition placeholder:text-[#a8a29a] focus:border-[#F58220] focus:ring-2 focus:ring-[#F58220]/15"
+              placeholder="Search institutions, users, or transactions..."
+            />
+          </div>
+          <div className="flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-[#E3E3E8] bg-white px-3.5 shadow-[0_1px_2px_rgba(26,18,16,0.04)]">
+            <CalendarDays size={15} className="text-[#F58220]" />
+            <span className="text-[12.5px] font-semibold text-[#464255]">
+              {todayLabel}
+            </span>
+            <ChevronDown size={13} className="text-[#8a817b]" />
+          </div>
         </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-3 md2:self-end">
-        <img src={profilePic || Profile} alt="" className="h-10 w-10 rounded-full object-cover" />
-        <div className="flex flex-col">
-          <p className="text-[12px] font-medium text-[#0A0A1F]">
-            <span>{profileFirstName}</span>  {""}
-            <span>{profileLastName}</span>
 
-          </p>
-          <p
-            className="font-bold text-[10px] text-[#FF0000] cursor-pointer"
-            onClick={logout}
-          >
-            Logout
-          </p>
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="relative">
+            <img
+              src={profilePic || Profile}
+              alt="Profile"
+              className="h-10 w-10 rounded-full border-2 border-[#fff0e6] object-cover"
+            />
+            <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-[#0f9d63]" />
+          </div>
+          <div className="flex flex-col">
+            <p className="text-[12.5px] font-semibold uppercase leading-tight text-[#1a1210]">
+              {profileFirstName} {profileLastName}
+            </p>
+            <button
+              onClick={() => setShowLogoutModal(true)}
+              className="mt-0.5 flex items-center gap-1 text-[10.5px] font-semibold text-[#8a817b] transition-colors hover:text-[#dc2626]"
+            >
+              <LogOut size={10} />
+              Logout
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+
+      {/* Logout confirmation modal */}
+      {showLogoutModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-[360px] rounded-2xl border border-[#efebe6] bg-white p-6 shadow-[0_20px_50px_rgba(26,18,16,0.18)]">
+            <div className="flex items-start justify-between">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e6] text-[#F58220]">
+                <AlertTriangle size={20} />
+              </span>
+              <button
+                onClick={() => setShowLogoutModal(false)}
+                className="rounded-lg p-1 text-[#8a817b] transition-colors hover:bg-[#f6f3ee] hover:text-[#1a1210]"
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <h3 className="mt-4 text-[16px] font-bold text-[#1a1210]">
+              Log out of Payarena?
+            </h3>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#8a817b]">
+              You'll need to sign in again to access your dashboard, wallet,
+              and transaction history.
+            </p>
+
+            <div className="mt-5 flex gap-2.5">
+              <button
+                onClick={() => setShowLogoutModal(false)}
+                className="flex-1 rounded-xl border border-[#E3E3E8] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#464255] transition-colors hover:bg-[#f6f3ee]"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={logout}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F58220] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#e05f00]"
+              >
+                <LogOut size={14} />
+                Log out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

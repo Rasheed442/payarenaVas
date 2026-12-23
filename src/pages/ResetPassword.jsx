@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import line1 from "../assets/images/line1.png";
 import line2 from "../assets/images/line2.png";
 import line3 from "../assets/images/line3.png";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Button from "../components/bits/Button";
 import Checkbox from "@mui/material/Checkbox";
 import { orange } from "@mui/material/colors";
@@ -10,15 +10,19 @@ import { PiEye, PiEyeSlash } from "react-icons/pi";
 import scan from "../assets/icons/scan.svg";
 import { forgetPassword, resetPassword } from "../store/services/auth/forgotPassword";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 
 
 const ResetPassword = () => {
+  const navigate = useNavigate();
   const [resetData, setResetData] = useState({
     password: "",
     confirmPassword: "",
   });
-  const [email, setEmail] = useState();
+  const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
+  const [errors, setErrors] = useState({});
+  const [isLoading, setIsLoading] = useState(false);
   const inputRefs = [];
   const [emailForm, setEmailForm] = useState(true);
   const [otpForm, setOtpForm] = useState(false);
@@ -55,31 +59,79 @@ const ResetPassword = () => {
     },
   });
 
+  const validateEmail = () => {
+    const next = {};
+    if (!email || !email.trim()) {
+      next.email = "Email address is required";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      next.email = "Enter a valid email address";
+    }
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const validateOtp = () => {
+    const next = {};
+    if (!otp || otp.length < 6) {
+      next.otp = "Enter the 6-digit verification code";
+    }
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const validatePassword = () => {
+    const next = {};
+    if (!resetData.password) {
+      next.password = "Password is required";
+    } else if (resetData.password.length < 14) {
+      next.password = "Password must be at least 14 characters";
+    }
+    if (!resetData.confirmPassword) {
+      next.confirmPassword = "Please confirm your password";
+    } else if (resetData.confirmPassword !== resetData.password) {
+      next.confirmPassword = "Passwords do not match";
+    }
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!validateEmail()) return;
+    setIsLoading(true);
     try {
       const response = await forgetPassword({ "EmailAddress": email })
       toast.success(response.Message);
       setEmailForm(false);
       setOtpForm(true);
     } catch (error) {
-      if (error.response) {
-        toast.error(error.response.data.message);
-      }
+      toast.error(
+        error.response?.data?.message ||
+        error.response?.data?.Message ||
+        "Unable to send reset code. Please try again."
+      );
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const handleSubmitMobile = async (e) => {
     e.preventDefault();
+    if (!validateEmail()) return;
+    setIsLoading(true);
     try {
       const response = await forgetPassword({ "EmailAddress": email })
       toast.success(response.Message);
       setEmailFormMobile(false);
       setOtpFormMobile(true);
     } catch (error) {
-      if (error.response) {
-        toast.error(error.response.data.message);
-      }
+      toast.error(
+        error.response?.data?.message ||
+        error.response?.data?.Message ||
+        "Unable to send reset code. Please try again."
+      );
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -91,6 +143,7 @@ const ResetPassword = () => {
     newOtp[index] = value;
     const updatedOtp = newOtp.join(""); // Convert back to string
     setOtp(updatedOtp);
+    setErrors((p) => ({ ...p, otp: "" }));
 
     // Move to the next input field if a digit is entered
     if (value && index < 5) {
@@ -112,26 +165,41 @@ const ResetPassword = () => {
 
   const handleOtp = (e) => {
     e.preventDefault();
+    if (!validateOtp()) return;
+    setErrors({});
     setOtpForm(false);
     setPasswordForm(true);
   }
 
   const handleOtpMobile = (e) => {
     e.preventDefault();
+    if (!validateOtp()) return;
+    setErrors({});
     setOtpFormMobile(false);
     setPasswordFormMobile(true);
   }
 
   const changePassword = async (e) => {
     e.preventDefault();
+    if (!validatePassword()) return;
+    setIsLoading(true);
     try {
       const response = await resetPassword({ "EmailAddress": email, "OTP": otp, "Password": resetData.password })
-      console.log(response);
-      toast.success(response.Message);
-    } catch (error) {
-      if (error.response) {
-        toast.error(error.response.data.message);
+      if (response?.Success === false) {
+        toast.error(response?.Message || "Failed to reset password. Please try again.");
+        return;
       }
+      toast.success(response?.Message || "Password reset successfully. Redirecting to login...");
+      setTimeout(() => navigate("/login"), 1500);
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        error.response?.data?.Message ||
+        error.message ||
+        "Unable to reset password. Please try again.";
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -173,7 +241,7 @@ const ResetPassword = () => {
             Reset your <br /> Password Credential
           </h2>
           <p className="mt-[1rem] text-[#767E93]">
-            Please enter your credential to log into your <br /> account.
+            Please enter your credential to reset your password.
           </p>
 
           {emailForm && <form className="mt-[1.5rem]" onSubmit={handleSubmit}>
@@ -190,7 +258,8 @@ const ResetPassword = () => {
                 name="email"
                 value={email}
                 onChange={(e) => {
-                  setEmail(e.target.value)
+                  setEmail(e.target.value);
+                  setErrors((p) => ({ ...p, email: "" }));
                 }}
                 onFocus={() => {
                   setInputFocus((prev) => {
@@ -221,9 +290,9 @@ const ResetPassword = () => {
                       ...prev,
                       passwordLabel: {
                         position: "absolute",
-                        top: `${resetData.password ? "0.2rem" : "25%"}`,
+                        top: `${email ? "0.2rem" : "25%"}`,
                         left: "1rem",
-                        fontSize: `${resetData.password ? "10px" : "16px"}`,
+                        fontSize: `${email ? "10px" : "16px"}`,
                         color: "#afb4c0",
                         pointerEvents: "none",
                         transition: "all 0.5s ease-in-out",
@@ -266,6 +335,12 @@ const ResetPassword = () => {
               )} */}
 
             </div>
+
+            {errors.email && (
+              <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                {errors.email}
+              </p>
+            )}
 
             {/* <div
               className="input-container"
@@ -360,7 +435,9 @@ const ResetPassword = () => {
             </div> */}
 
             <Button
-              text="Continue"
+              text={isLoading ? "Please wait..." : "Continue"}
+              icon={isLoading ? <Loader2 size={18} className="animate-spin" /> : null}
+              disabled={isLoading}
               background="#F58220"
               style={{
                 marginTop: "3rem",
@@ -380,8 +457,12 @@ const ResetPassword = () => {
           </form>}
 
           {otpForm && (
-            <form onSubmit={handleOtp}>
-              <div className="flex gap-2">
+            <form onSubmit={handleOtp} className="mt-8">
+              <p className="mb-5 text-[12px] leading-relaxed text-[#767E93]">
+                Enter the 6-digit verification code we sent to{" "}
+                <span className="font-semibold text-[#1a1210]">{email}</span>
+              </p>
+              <div className="flex justify-center gap-2.5">
                 {[...Array(6)].map((_, index) => (
                   <input
                     key={index}
@@ -391,10 +472,16 @@ const ResetPassword = () => {
                     value={otp[index] || ""}
                     onChange={(e) => handleChange(index, e)}
                     onKeyDown={(e) => handleKeyDown(index, e)}
-                    className="w-12 h-12 text-center text-lg border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="h-14 w-12 rounded-xl border border-[#e3e0da] bg-[#faf8f5] text-center text-lg font-bold text-[#1a1210] outline-none transition focus:border-[#F58220] focus:bg-white focus:ring-2 focus:ring-[#F58220]/25"
                   />
                 ))}
               </div>
+              {errors.otp && (
+                <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                  {errors.otp}
+                </p>
+              )}
+
               <Button
                 text="Continue"
                 background="#F58220"
@@ -426,6 +513,7 @@ const ResetPassword = () => {
                     setResetData((prev) => {
                       return { ...prev, password: e.target.value };
                     });
+                    setErrors((p) => ({ ...p, password: "" }));
                   }}
                   onFocus={() => {
                     setInputFocus((prev) => {
@@ -499,6 +587,12 @@ const ResetPassword = () => {
                   />
                 )}
               </div>
+              {errors.password && (
+                <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                  {errors.password}
+                </p>
+              )}
+
               <div
                 className="input-container"
                 style={
@@ -515,6 +609,7 @@ const ResetPassword = () => {
                     setResetData((prev) => {
                       return { ...prev, confirmPassword: e.target.value };
                     });
+                    setErrors((p) => ({ ...p, confirmPassword: "" }));
                   }}
                   onFocus={() => {
                     setInputFocus((prev) => {
@@ -589,8 +684,16 @@ const ResetPassword = () => {
                   />
                 )}
               </div>
+              {errors.confirmPassword && (
+                <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                  {errors.confirmPassword}
+                </p>
+              )}
+
               <Button
-                text="Reset Password"
+                text={isLoading ? "Please wait..." : "Reset Password"}
+                icon={isLoading ? <Loader2 size={18} className="animate-spin" /> : null}
+                disabled={isLoading}
                 background="#F58220"
                 style={{
                   marginTop: "3rem",
@@ -642,7 +745,8 @@ const ResetPassword = () => {
               name="email"
               value={email}
               onChange={(e) => {
-                setEmail(e.target.value)
+                setEmail(e.target.value);
+                setErrors((p) => ({ ...p, email: "" }));
               }}
               onFocus={() => {
                 setInputFocus((prev) => {
@@ -672,9 +776,9 @@ const ResetPassword = () => {
                     ...prev,
                     passwordLabel: {
                       position: "absolute",
-                      top: `${resetData.password ? "0.2rem" : "25%"}`,
+                      top: `${email ? "0.2rem" : "25%"}`,
                       left: "1rem",
-                      fontSize: `${resetData.password ? "10px" : "16px"}`,
+                      fontSize: `${email ? "10px" : "16px"}`,
                       color: "#afb4c0",
                       pointerEvents: "none",
                       transition: "all 0.5s ease-in-out",
@@ -719,6 +823,12 @@ const ResetPassword = () => {
             )}  */}
 
           </div>
+
+          {errors.email && (
+            <p className="mt-1.5 text-[11px] font-medium text-red-600">
+              {errors.email}
+            </p>
+          )}
 
           {/* <div
             className="input-container"
@@ -813,7 +923,9 @@ const ResetPassword = () => {
           </div>  */}
 
           <Button
-            text="Continue"
+            text={isLoading ? "Please wait..." : "Continue"}
+            icon={isLoading ? <Loader2 size={18} className="animate-spin" /> : null}
+            disabled={isLoading}
             background="#F58220"
             style={{
               marginTop: "3rem",
@@ -833,8 +945,12 @@ const ResetPassword = () => {
         </form>}
 
         {otpFormMobile && (
-          <form onSubmit={handleOtpMobile}>
-            <div className="flex gap-2">
+          <form onSubmit={handleOtpMobile} className="mt-6">
+            <p className="mb-4 text-[12px] leading-relaxed text-[#767E93]">
+              Enter the 6-digit verification code we sent to{" "}
+              <span className="font-semibold text-[#1a1210]">{email}</span>
+            </p>
+            <div className="flex justify-center gap-2.5">
               {[...Array(6)].map((_, index) => (
                 <input
                   key={index}
@@ -844,10 +960,16 @@ const ResetPassword = () => {
                   value={otp[index] || ""}
                   onChange={(e) => handleChange(index, e)}
                   onKeyDown={(e) => handleKeyDown(index, e)}
-                  className="w-12 h-12 text-center text-lg border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="h-14 w-12 rounded-xl border border-[#e3e0da] bg-[#faf8f5] text-center text-lg font-bold text-[#1a1210] outline-none transition focus:border-[#F58220] focus:bg-white focus:ring-2 focus:ring-[#F58220]/25"
                 />
               ))}
             </div>
+            {errors.otp && (
+              <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                {errors.otp}
+              </p>
+            )}
+
             <Button
               text="Continue"
               background="#F58220"
@@ -880,6 +1002,7 @@ const ResetPassword = () => {
                   setResetData((prev) => {
                     return { ...prev, password: e.target.value };
                   });
+                  setErrors((p) => ({ ...p, password: "" }));
                 }}
                 onFocus={() => {
                   setInputFocus((prev) => {
@@ -953,6 +1076,12 @@ const ResetPassword = () => {
                 />
               )}
             </div>
+            {errors.password && (
+              <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                {errors.password}
+              </p>
+            )}
+
             <div
               className="input-container"
               style={
@@ -969,6 +1098,7 @@ const ResetPassword = () => {
                   setResetData((prev) => {
                     return { ...prev, confirmPassword: e.target.value };
                   });
+                  setErrors((p) => ({ ...p, confirmPassword: "" }));
                 }}
                 onFocus={() => {
                   setInputFocus((prev) => {
@@ -1043,8 +1173,16 @@ const ResetPassword = () => {
                 />
               )}
             </div>
+            {errors.confirmPassword && (
+              <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                {errors.confirmPassword}
+              </p>
+            )}
+
             <Button
-              text="Reset Password"
+              text={isLoading ? "Please wait..." : "Reset Password"}
+              icon={isLoading ? <Loader2 size={18} className="animate-spin" /> : null}
+              disabled={isLoading}
               background="#F58220"
               style={{
                 marginTop: "3rem",

@@ -286,7 +286,7 @@ export default function BulkPaymentsModal({
 
               <div className="mt-1 flex justify-center">
                 <a
-                  href="https://payarena.com:442/app/downloads/bulk-airtime.xlsx"
+                  href="https://backend.payarena.com/app/downloads/bulk-airtime.xlsx"
                   download
                   className="text-[#004663] font-medium text-[10px] underline text-center"
                 >

@@ -79,7 +79,7 @@ export default function SettingsPage() {
           {current === "card" && (
             <div className="p-6 border-b border-[#F0F0F0] grid grid-cols-2">
               <span className="text-lg">To add a new card, click the button below.</span>
-              <Button text="ADD CARD" background="#F58220" color="#ffffff" height="50px" fontSize="13px" action={() => setModal(true)} />
+              <Button text="ADD CARD" background="#F58220" color="#ffffff" height="50px" fontSize="13px" disabled title="Card payments are coming soon" />
             </div>
           )}
         </div>

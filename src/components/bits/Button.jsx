@@ -82,6 +82,10 @@ const ButtonWrapper = styled.button`
     font-size: ${(props) => (props.$svgSize ? props.$svgSize : "unset")};
     font-weight: ${(props) => (props.$svgWeight ? props.$svgWeight : "unset")};
   }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   @media screen and (max-width: 480px) {
     width: 100%;
   }

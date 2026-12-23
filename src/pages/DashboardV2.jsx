@@ -219,7 +219,7 @@ export default function DashboardV2() {
   };
 
   const getApiBaseUrl = () =>
-    (import.meta.env.VITE_BASE_URL || "https://payarena.com:442/").replace(/\/$/, "");
+    (import.meta.env.VITE_BASE_URL || "https://backend.payarena.com/").replace(/\/$/, "");
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem("token");

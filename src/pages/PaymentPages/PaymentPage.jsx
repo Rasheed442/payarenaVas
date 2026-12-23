@@ -375,7 +375,7 @@ const PaymentPage = () => {
                               checked={paymentMethod === "wallet"}
                               onChange={(e) => setPaymentMethod(e.target.value)}
                             />
-                            <span>Pay with Wallet</span>
+                            <span>Payarena Wallet</span>
                           </label>
 
                           <label className="flex items-center space-x-2">
@@ -386,7 +386,7 @@ const PaymentPage = () => {
                                 checked={paymentMethod === "gateway"}
                                 onChange={(e) => setPaymentMethod(e.target.value)}
                                />
-                            <span>Pay with Phone/Card/Transfer</span>
+                            <span>Payloft (other payment types-card, transfer e.t.c)</span>
                            </label>
                          </div>
                         </div>

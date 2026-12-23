@@ -30,6 +30,7 @@ import {
 import payarenaLogo from "../../assets/images/logo.svg";
 import { getAvatar } from "../../helpers/getAvatar";
 import CookieConsent from "../../components/CookieConsent";
+import ProfileSettingsModal from "../../modals/ProfileSettings";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers & shared styles                                                    */
@@ -427,23 +428,25 @@ export default function SettingsV2Page() {
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await authFetch("/auth/me", {
-          method: "GET",
-          headers: { Accept: "application/json" },
-        });
-        if (res.ok) {
-          const json = await res.json();
-          setProfile(json?.data || json);
-        }
-      } catch (e) {
-        console.error("[SettingsV2] /auth/me failed:", e);
-      } finally {
-        setProfileLoading(false);
+  const fetchProfile = async () => {
+    try {
+      const res = await authFetch("/auth/me", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setProfile(json?.data || json);
       }
-    })();
+    } catch (e) {
+      console.error("[SettingsV2] /auth/me failed:", e);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProfile();
   }, []);
 
   /* ---- Derived display values (prefer /me, fall back to localStorage) ---- */
@@ -462,6 +465,7 @@ export default function SettingsV2Page() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeView, setActiveView] = useState("account");
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [showPasswords, setShowPasswords] = useState({ current: false, next: false, confirm: false });
   const [toast, setToast] = useState(null); // { type: "success" | "error", message }
@@ -600,7 +604,7 @@ export default function SettingsV2Page() {
 
     setIsUpdatingPassword(true);
     try {
-      const baseUrl = (import.meta.env.VITE_BASE_URL || "https://payarena.com:442/").replace(/\/$/, "");
+      const baseUrl = (import.meta.env.VITE_BASE_URL || "https://backend.payarena.com/").replace(/\/$/, "");
       const token = localStorage.getItem("token");
       const res = await axios.post(
         `${baseUrl}/account/changepassword`,
@@ -880,7 +884,7 @@ export default function SettingsV2Page() {
                     </button>
                   );
                 })}
-              </nav>
+              </nav>r
 
               {/* Active panel */}
               <div className="min-w-0 flex-1">
@@ -898,9 +902,13 @@ export default function SettingsV2Page() {
                           <FiCheckCircle size={11} /> {badgeText}
                         </span>
                       </div>
-                      <Link to="/profile" className={outlineBtn}>
+                      <button
+                        type="button"
+                        onClick={() => setProfileModalOpen(true)}
+                        className={outlineBtn}
+                      >
                         Edit profile
-                      </Link>
+                      </button>
                     </div>
                     {profileLoading ? (
                       <div className="divide-y divide-[#efebe6]">
@@ -1285,6 +1293,15 @@ export default function SettingsV2Page() {
             )}
           </div>
         </div>
+      )}
+      {profileModalOpen && (
+        <ProfileSettingsModal
+          modal={profileModalOpen}
+          closeModal={() => {
+            setProfileModalOpen(false);
+            fetchProfile();
+          }}
+        />
       )}
       <CookieConsent />
     </div>

@@ -13,7 +13,7 @@ export default defineConfig({
       // The backend CORS allowlist no longer includes localhost origins, so
       // requests are routed same-origin through the dev server instead.
       "/vas-api": {
-        target: "https://payarena.com:442",
+        target: "https://backend.payarena.com",
         changeOrigin: true,
         secure: false, // upstream cert chain is incomplete (missing intermediate)
         rewrite: (path) => path.replace(/^\/vas-api/, ""),

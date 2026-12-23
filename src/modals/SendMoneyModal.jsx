@@ -1,376 +1,748 @@
-import React, { useRef, useState } from "react";
-import AppModal from "../components/Modal/AppModal";
-import { Field, Form, Formik } from "formik";
-import { ComboSelect, Input, PinInput, TextArea } from "../components/Fields";
-import Button from "../components/bits/Button";
-import * as Yup from "yup";
-import OTPInput from "react-otp-input";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import axios from "axios";
+import CryptoJS from "crypto-js";
+import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronsRight,
+  Lock,
+  Search as LucideSearch,
+  X,
+} from "lucide-react";
+import http from "../helpers/http";
+
+function getUserDetails() {
+  try {
+    const stored = localStorage.getItem("userDetails");
+    const user = stored ? JSON.parse(stored) : {};
+    return user && typeof user === "object" ? user : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function SendMoneyModal({ modal, closeModal }) {
-  const formRef = useRef();
-  const [error, setError] = useState();
-  const [pin, setPin] = useState();
-  const [steps, setSteps] = useState(0);
-  const [otp, setOtp] = useState("");
-  const [initailState, setInitailState] = useState(true);
-  const [initailState1, setInitailState1] = useState(false);
-  const [initailState2, setInitailState2] = useState(false);
-  const [initailState3, setInitailState3] = useState(false);
-  const [initailState4, setInitailState4] = useState(true);
-  console.log(initailState);
-  console.log(steps);
+  const queryClient = useQueryClient();
+  const user = useMemo(() => getUserDetails(), []);
 
-  const handleSubmit = () => {
-    setInitailState(false);
-    setInitailState1(true);
+  const [step, setStep] = useState(1); // 1: details, 2: summary, 3: PIN
+  const [balance, setBalance] = useState(null);
+
+  const [banks, setBanks] = useState([]);
+  const [banksLoading, setBanksLoading] = useState(false);
+  const [banksError, setBanksError] = useState("");
+  const [selectedBankCode, setSelectedBankCode] = useState("");
+  const [bankDropdownOpen, setBankDropdownOpen] = useState(false);
+  const [bankSearch, setBankSearch] = useState("");
+  const bankDropdownRef = useRef(null);
+
+  const [accountNumber, setAccountNumber] = useState("");
+  const [beneficiaryName, setBeneficiaryName] = useState("");
+  const [nameEnquiryLoading, setNameEnquiryLoading] = useState(false);
+  const [nameEnquiryError, setNameEnquiryError] = useState("");
+
+  const [amount, setAmount] = useState("");
+  const [narration, setNarration] = useState("");
+  const [commission, setCommission] = useState(0);
+  const [commissionLoading, setCommissionLoading] = useState(false);
+
+  const [pin, setPin] = useState(["", "", "", "", "", ""]);
+  const pinRefs = useRef([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const fullName = [user.FirstName, user.Surname || user.LastName]
+    .filter(Boolean)
+    .join(" ");
+
+  const getApiBaseUrl = () =>
+    (import.meta.env.VITE_BASE_URL || "https://backend.payarena.com/").replace(
+      /\/$/,
+      ""
+    );
+
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem("token");
+    return {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
   };
 
+  const fetchBanks = async () => {
+    setBanksLoading(true);
+    setBanksError("");
+    try {
+      const res = await axios.get(`${getApiBaseUrl()}/transfer/banks`, {
+        headers: getAuthHeaders(),
+      });
+      const list = res.data?.Data || res.data?.data || [];
+      setBanks(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.error("Failed to fetch banks:", err);
+      setBanksError(
+        err.response?.data?.Message ||
+          err.response?.data?.message ||
+          "Could not load banks. Please try again."
+      );
+    } finally {
+      setBanksLoading(false);
+    }
+  };
+
+  const fetchBalance = async () => {
+    try {
+      const res = await http().get("/wallet/balance");
+      setBalance(res.data?.Data || res.data);
+    } catch (err) {
+      console.error("Failed to fetch balance:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (!modal) return;
+    fetchBanks();
+    fetchBalance();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal]);
+
+  const closeModalSafe = () => {
+    if (isProcessing) return;
+    setBankDropdownOpen(false);
+    closeModal?.();
+  };
+
+  const selectedBank = useMemo(
+    () => banks.find((b) => String(b.Code) === String(selectedBankCode)) || null,
+    [banks, selectedBankCode]
+  );
+
+  const filteredBanks = useMemo(() => {
+    const q = bankSearch.trim().toLowerCase();
+    if (!q) return banks;
+    return banks.filter((b) => (b.Name || "").toLowerCase().includes(q));
+  }, [banks, bankSearch]);
+
+  // Close bank dropdown on outside click
+  useEffect(() => {
+    if (!bankDropdownOpen) return;
+    const handleOutside = (e) => {
+      if (
+        bankDropdownRef.current &&
+        !bankDropdownRef.current.contains(e.target)
+      ) {
+        setBankDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [bankDropdownOpen]);
+
+  // Auto name enquiry when bank + 10-digit account number are present
+  useEffect(() => {
+    if (!modal || !selectedBankCode || accountNumber.length !== 10) {
+      setBeneficiaryName("");
+      setNameEnquiryError("");
+      return;
+    }
+
+    let cancelled = false;
+    const runNameEnquiry = async () => {
+      setNameEnquiryLoading(true);
+      setNameEnquiryError("");
+      setBeneficiaryName("");
+      try {
+        const res = await axios.post(
+          `${getApiBaseUrl()}/transfer/name-enquiry`,
+          { BankCode: selectedBankCode, AccountNumber: accountNumber },
+          { headers: getAuthHeaders() }
+        );
+        if (cancelled) return;
+        const data = res.data;
+        const name =
+          data?.Data?.BeneficiaryName || data?.data?.BeneficiaryName || "";
+        if (data?.Success === false || !name) {
+          setNameEnquiryError(
+            data?.Message || "Account name could not be verified."
+          );
+        } else {
+          setBeneficiaryName(name);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setNameEnquiryError(
+          err.response?.data?.Message ||
+            err.response?.data?.message ||
+            "Account name verification failed."
+        );
+      } finally {
+        if (!cancelled) setNameEnquiryLoading(false);
+      }
+    };
+
+    runNameEnquiry();
+    return () => {
+      cancelled = true;
+    };
+  }, [modal, selectedBankCode, accountNumber]);
+
+  const handleContinue = async () => {
+    const cleanAmount = parseFloat(amount);
+    if (!beneficiaryName || !cleanAmount || cleanAmount <= 0) return;
+
+    setCommissionLoading(true);
+    try {
+      const res = await axios.get(`${getApiBaseUrl()}/transfer/commission`, {
+        params: { amount: cleanAmount },
+        headers: getAuthHeaders(),
+      });
+      const fee = Number(res.data?.Data ?? res.data?.data ?? 0);
+      setCommission(Number.isFinite(fee) ? fee : 0);
+      setStep(2);
+    } catch (err) {
+      toast.error(
+        err.response?.data?.Message ||
+          err.response?.data?.message ||
+          "Could not calculate transfer fee."
+      );
+    } finally {
+      setCommissionLoading(false);
+    }
+  };
+
+  const encryptPin = (pinValue) => {
+    try {
+      const key = CryptoJS.enc.Utf8.parse("240B07179B22C8B5");
+      const iv = CryptoJS.enc.Utf8.parse("C267E4C6C84F1A40");
+      const encrypted = CryptoJS.AES.encrypt(
+        JSON.stringify({ Scheme: "wallet", Pin: pinValue }),
+        key,
+        { iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }
+      );
+      return encrypted.ciphertext.toString(CryptoJS.enc.Hex);
+    } catch (e) {
+      console.error("Error encrypting PIN:", e);
+      return "";
+    }
+  };
+
+  const handleProcess = async (enteredPin) => {
+    setIsProcessing(true);
+    try {
+      const payload = {
+        BankCode: selectedBankCode,
+        AccountNumber: accountNumber,
+        BeneficiaryName: beneficiaryName,
+        Amount: parseFloat(amount),
+        Narration: narration.trim() || "Send Money",
+        Description: narration.trim() || "Send Money",
+        Commission: commission,
+        PaymentInformation: encryptPin(enteredPin),
+      };
+
+      const res = await axios.post(
+        `${getApiBaseUrl()}/transfer/process`,
+        payload,
+        { headers: getAuthHeaders() }
+      );
+      const data = res.data;
+
+      if (data?.Success === false) {
+        toast.error(data?.Message || "Transfer failed.");
+        setPin(["", "", "", "", "", ""]);
+        setTimeout(() => pinRefs.current[0]?.focus(), 60);
+        return;
+      }
+
+      toast.success(data?.Message || "Transfer successful!");
+      closeModal?.();
+      queryClient.invalidateQueries({ queryKey: ["getBalance"] });
+    } catch (err) {
+      const errData = err.response?.data;
+      toast.error(
+        errData?.Message ||
+          errData?.message ||
+          errData?.error ||
+          "Transfer failed. Please try again."
+      );
+      setPin(["", "", "", "", "", ""]);
+      setTimeout(() => pinRefs.current[0]?.focus(), 60);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handlePinChange = (index, value) => {
+    const clean = value.replace(/\D/g, "").slice(-1);
+    const next = [...pin];
+    next[index] = clean;
+    setPin(next);
+
+    if (clean && index < 5) pinRefs.current[index + 1]?.focus();
+    if (clean && next.filter(Boolean).length === 6) {
+      handleProcess(next.join(""));
+    }
+  };
+
+  const handlePinKeyDown = (index, e) => {
+    if (e.key === "Backspace" && !pin[index] && index > 0) {
+      pinRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const goToPinStep = () => {
+    setPin(["", "", "", "", "", ""]);
+    setStep(3);
+    setTimeout(() => pinRefs.current[0]?.focus(), 100);
+  };
+
+  if (!modal) return null;
+
+  const inputLine =
+    "w-full border-b border-[#d9d3cb] bg-transparent py-2.5 text-[14px] font-medium text-[#1a1210] outline-none transition-colors focus:border-[#f26a10] placeholder:text-[#b8b0a8] placeholder:font-normal";
+  const labelCls = "block text-[12px] font-medium text-[#8a817b] mb-1.5";
+  const totalDebit = parseFloat(amount || "0") + commission;
+
   return (
-    <div className="z-50 fixed inset-0 overflow-y-auto bg-black bg-opacity-50">
-      <div className="bg-white mobile-sm:w-[30%] min-h-screen flex flex-col absolute right-0 p-10">
-        <svg
-          onClick={() => closeModal()}
-          style={{ marginLeft: "auto", cursor: "pointer" }}
-          width="20"
-          height="20"
-          viewBox="0 0 20 20"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50">
+      <div className="absolute right-0 flex min-h-screen w-full max-w-md flex-col bg-white p-6 sm:p-8">
+        {/* Close */}
+        <button
+          type="button"
+          onClick={closeModalSafe}
+          disabled={isProcessing}
+          aria-label="Close"
+          className="ml-auto rounded-lg p-1.5 text-[#8a817b] transition-colors hover:bg-[#f6f3ee] hover:text-[#1a1210] disabled:opacity-50"
         >
-          <path
-            id="Stroke 2"
-            d="M2.94235 1.01767L1.99908 0.0753195L0.114382 1.96186L1.05765 2.90421L2.94235 1.01767ZM17.0577 18.8886L18.0009 19.8309L19.8856 17.9444L18.9423 17.002L17.0577 18.8886ZM1.05765 17.002L0.114382 17.9444L1.99908 19.8309L2.94235 18.8886L1.05765 17.002ZM18.9423 2.90421L19.8856 1.96186L18.0009 0.0753195L17.0577 1.01767L18.9423 2.90421ZM1.05765 2.90421L17.0577 18.8886L18.9423 17.002L2.94235 1.01767L1.05765 2.90421ZM2.94235 18.8886L18.9423 2.90421L17.0577 1.01767L1.05765 17.002L2.94235 18.8886Z"
-            fill="#252B33"
-          />
-        </svg>
+          <X size={20} />
+        </button>
 
+        {/* Header */}
         <div>
-          <p className="text-3xl font-semibold">Send Money</p>
-          <p className="font-medium mt-1">
-            To send money, provide the details below
+          <h2
+            id="send-money-title"
+            className="text-2xl font-semibold tracking-tight text-[#1a1210]"
+          >
+            Send Money
+          </h2>
+          <p className="mt-1 text-[13px] text-[#8a817b]">
+            Transfer funds to a bank account
           </p>
         </div>
-        <div>
-          <p className="mt-3 text-[1rem] text-[#464255] font-poppins-light">
+
+        {/* Wallet balance */}
+        <div className="mt-5 flex items-center justify-between rounded-xl bg-[#faf8f5] px-4 py-3">
+          <span className="text-[12px] font-medium text-[#8a817b]">
             Wallet Balance
-          </p>
-          <h3 className="text-[1.5rem] text-[#E66500] font-poppins-semiBold">
-            ₦ 9,570,000
-          </h3>
-          <svg
-            className="my-[6%]"
-            width="102"
-            height="1"
-            viewBox="0 0 102 1"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              opacity="0.498372"
-              d="M1 0.499512H101"
-              stroke="#A7A9C0"
-              stroke-linecap="square"
-            />
-          </svg>
+          </span>
+          <span className="text-[15px] font-bold text-[#E66500]">
+            ₦
+            {parseFloat(
+              balance?.balance || balance?.currentBalance || 0
+            ).toLocaleString()}
+          </span>
         </div>
-        {initailState && (
-          <form className="flex flex-col gap-3">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="amount">Amount</label>
-              <input
-                className="border border-[#EFF0F6] rounded-[.4rem] h-[55px] w-[100%] px-[1rem] outline-none focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary sm:text-sm caret-primary disabled:bg-gray-100"
-                type="number"
-                error={error}
-                showError={error}
-                label="Amount"
-                name="amount"
-                placeHolder="Enter Amount"
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              {" "}
-              <label htmlFor="category"> Select Beneficiary Bank</label>
-              <select
-                className="border border-[#EFF0F6] rounded-[.4rem] h-[55px] w-[100%] px-[1rem] outline-none focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary sm:text-sm caret-primary disabled:bg-gray-100"
-                name="category"
-                id=""
-              >
-                <option className="text-gray-light">select bank</option>
-                <option className="text-gray-dark">Hola</option>
-                <option className="text-gray-dark">Hello</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <label htmlFor="Acct">Account Number</label>
-              <input
-                className="border border-[#EFF0F6] rounded-[.4rem] h-[55px] w-[100%] px-[1rem] outline-none focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary sm:text-sm caret-primary disabled:bg-gray-100"
-                type="number"
-                error={error}
-                showError={error}
-                label="Acct"
-                name="Acct"
-                placeHolder="0123456890"
-              />
-            </div>
-            <div
-              className={
-                (steps === 0 &&
-                  "opacity-1 pointer-events-auto relative  transition-all") ||
-                "opacity-0 pointer-events-none absolute top-0 transition-all"
-              }
-            >
-              <div className="border-dashed border rounded-lg border-[#a3a3a3c1] mt-5">
-                <div className="p-6 flex justify-between items-center border-b border-[#d7d7d783]">
-                  <div>
-                    <div className="text-sm text-[#6A6A6A]">Account Number</div>
-                    <div className="text-lg">0123456789</div>
-                  </div>
-                  <div>
-                    <div className="text-sm text-[#6A6A6A] text-right">
-                      Bank Name
-                    </div>
-                    <div className="text-lg">Guarantee Trust Bank</div>
-                  </div>
-                </div>
-                <div className="p-6">
-                  <div>
-                    <div className="text-sm text-[#6A6A6A]">
-                      Beneficiary Name
-                    </div>
-                    <div className="text-lg">Daniel Adekoya</div>
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  setInitailState(false);
-                  setInitailState1(true);
-                  setSteps((prevSteps) => prevSteps + 1); // ✅ Correct way to increment state
-                }}
-                type="submit"
-                className="w-full h-[50px] rounded-md flex flex-row-reverse justify-center font-semibold items-center mt-16 text-[13px] bg-[#f58220] text-white"
-              >
-                PROCEED
-              </button>
-            </div>
-          </form>
-        )}
-        {initailState1 && (
-          <div
-            className={
-              (steps === 1 && "opacity-1 pointer-events-auto transition-all") ||
-              "opacity-0 pointer-events-none absolute top-0 transition-all"
-            }
-          >
-            <form className="flex flex-col gap-3" action="">
-              <div className="flex flex-col gap-2">
-                {" "}
-                <label htmlFor="category"> Payment Method</label>
-                <select
-                  className="border border-[#EFF0F6] rounded-[.4rem] h-[55px] w-[100%] px-[1rem] outline-none focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary sm:text-sm caret-primary disabled:bg-gray-100"
-                  name="category"
-                  id=""
-                >
-                  <option disabled className="text-gray-light">
-                    select payment method
-                  </option>
-                  <option className="text-gray-light">wallet</option>
-                  <option className="text-gray-light">card</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="amount">Description</label>
-                <textarea
-                  className="border border-[#EFF0F6] rounded-[.4rem] h-[120px] w-[100%] px-[1rem] outline-none focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary sm:text-sm caret-primary disabled:bg-gray-100"
-                  type="number"
-                  error={error}
-                  showError={error}
-                  label="Amount"
-                  name="amount"
-                  placeHolder="Enter"
-                />
-              </div>
 
+        {/* Progress */}
+        <div className="mt-4 h-[2px] w-full overflow-hidden rounded-full bg-[#efebe6]">
+          <div
+            className="h-full bg-[#f26a10] transition-all duration-300"
+            style={{
+              width: step === 1 ? "40%" : step === 2 ? "75%" : "100%",
+            }}
+          />
+        </div>
+
+        {/* ===== Step 1: Details ===== */}
+        {step === 1 && (
+          <div className="mt-6 space-y-5">
+            {/* Bank dropdown */}
+            <div ref={bankDropdownRef} className="relative">
+              <label className={labelCls}>Bank Name</label>
               <button
-                onClick={() => {
-                  console.log("hello");
-                  setInitailState(false);
-                  setInitailState1(false);
-                  setInitailState2(true);
-                  setSteps((prevSteps) => prevSteps + 1); // ✅ Correct way to increment state
-                }}
                 type="button"
-                className="w-full h-[50px] cursor-pointer rounded-md flex flex-row-reverse justify-center font-semibold items-center mt-16 text-[13px] bg-[#f58220] text-white"
+                disabled={banksLoading}
+                onClick={() => setBankDropdownOpen((o) => !o)}
+                aria-expanded={bankDropdownOpen}
+                aria-haspopup="listbox"
+                className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                  bankDropdownOpen
+                    ? "border-[#f26a10] bg-white ring-2 ring-[#f26a10]/15"
+                    : "border-[#e8e3dc] bg-[#faf8f5] hover:border-[#d9d3cb]"
+                } disabled:opacity-60`}
               >
-                PROCEED
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#fff0e6] text-[#f26a10]">
+                    <Building2 className="h-4 w-4" />
+                  </span>
+                  <span
+                    className={`truncate text-[14px] font-medium ${
+                      selectedBank ? "text-[#1a1210]" : "text-[#8a817b]"
+                    }`}
+                  >
+                    {banksLoading
+                      ? "Loading banks..."
+                      : selectedBank
+                      ? selectedBank.Name
+                      : "Select Bank"}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-[#8a817b] transition-transform duration-200 ${
+                    bankDropdownOpen ? "rotate-180 text-[#f26a10]" : ""
+                  }`}
+                />
               </button>
-            </form>
-          </div>
-        )}
-        {initailState2 && (
-          <form>
-            {" "}
-            <div
-              className={
-                (steps === 2 &&
-                  "opacity-1 pointer-events-auto relative  transition-all") ||
-                "opacity-0 pointer-events-none absolute top-0 transition-all"
-              }
-            >
-              <div className="border-dashed border rounded-lg border-[#a3a3a3c1] mt-5">
-                <div className="p-3 py-6 flex justify-between items-center border-b border-[#d7d7d783]">
-                  <div>
-                    <div className="text-[11px] text-[#6A6A6A]">Amount</div>
-                    <div className="text-[13px]">2,000,000</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#6A6A6A]">
-                      Payment Method
-                    </div>
-                    <div className="text-[13px]">wallet</div>
-                  </div>
-                </div>
 
-                <div className="p-3 py-6 flex justify-between items-center border-b border-[#d7d7d783]">
-                  <div>
-                    <div className="text-[11px] mb-2 text-[#6A6A6A]">
-                      Beneficiary Name
+              {bankDropdownOpen && !banksLoading && (
+                <div className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-xl border border-[#e8e3dc] bg-white shadow-xl">
+                  <div className="border-b border-[#efebe6] p-2">
+                    <div className="flex items-center gap-2 rounded-lg border border-[#e8e3dc] bg-[#faf8f5] px-2.5 py-1.5 focus-within:border-[#f26a10] focus-within:bg-white">
+                      <LucideSearch className="h-3.5 w-3.5 shrink-0 text-[#8a817b]" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={bankSearch}
+                        onChange={(e) => setBankSearch(e.target.value)}
+                        placeholder="Search bank..."
+                        className="w-full bg-transparent text-[13px] text-[#1a1210] outline-none placeholder:text-[#a39a93]"
+                      />
                     </div>
-                    <div className="text-[13px]">Daniel Adekoya</div>
                   </div>
-                  <div>
-                    <div className="text-[11px] mb-2 text-[#6A6A6A]">
-                      Account Number
-                    </div>
-                    <div className="text-[13px]">0123456789</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] mb-2 text-[#6A6A6A] text-right">
-                      Bank Name
-                    </div>
-                    <div className="text-[13px]">Guarantee Trust Bank</div>
-                  </div>
+                  <ul
+                    role="listbox"
+                    className="max-h-52 overflow-y-auto py-1 [scrollbar-width:thin]"
+                  >
+                    {filteredBanks.length === 0 ? (
+                      <li className="px-3.5 py-3 text-center text-[12.5px] text-[#8a817b]">
+                        No banks match "{bankSearch}"
+                      </li>
+                    ) : (
+                      filteredBanks.map((bank) => {
+                        const isSelected =
+                          String(bank.Code) === String(selectedBankCode);
+                        return (
+                          <li key={bank.Code}>
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                setSelectedBankCode(bank.Code);
+                                setBankDropdownOpen(false);
+                                setBankSearch("");
+                                setAccountNumber("");
+                                setBeneficiaryName("");
+                                setNameEnquiryError("");
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[13.5px] transition-colors ${
+                                isSelected
+                                  ? "bg-[#fff0e6] font-semibold text-[#e04e05]"
+                                  : "text-[#1a1210] hover:bg-[#faf8f5]"
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <Building2
+                                  className={`h-4 w-4 shrink-0 ${
+                                    isSelected
+                                      ? "text-[#e04e05]"
+                                      : "text-[#8a817b]"
+                                  }`}
+                                />
+                                <span className="truncate">{bank.Name}</span>
+                              </span>
+                              {isSelected && (
+                                <Check className="h-4 w-4 shrink-0 text-[#e04e05]" />
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })
+                    )}
+                  </ul>
                 </div>
-                <div className="p-3 py-6">
-                  <div>
-                    <div className="text-[11px] text-[#6A6A6A]">
-                      Description
-                    </div>
-                    <div className="text-[13px]">
-                      Payment for Inverter Installation
-                    </div>
-                  </div>
+              )}
+
+              {banksError && (
+                <div className="mt-2 flex items-center justify-between text-[12px] text-red-600">
+                  <span>{banksError}</span>
+                  <button
+                    type="button"
+                    onClick={fetchBanks}
+                    className="font-semibold text-[#f26a10] hover:underline"
+                  >
+                    Retry
+                  </button>
                 </div>
-              </div>
-              <button
-                onClick={() => {
-                  setInitailState(false);
-                  setInitailState1(false);
-                  setInitailState2(false);
-                  setInitailState3(true);
-                  setSteps((prevSteps) => prevSteps + 1); // ✅ Correct way to increment state
-                }}
-                type="submit"
-                className="w-full h-[50px] rounded-md flex flex-row-reverse justify-center font-semibold items-center mt-16 text-[13px] bg-[#f58220] text-white"
-              >
-                PROCEED
-              </button>
+              )}
             </div>
-          </form>
-        )}
-        {initailState3 && (
-          <div
-            className={
-              (steps === 3 && "opacity-1 pointer-events-auto transition-all") ||
-              "opacity-0 pointer-events-none absolute top-0 transition-all"
-            }
-          >
-            <div className="flex flex-col gap-4">
-              <label className="text-base font-medium text-gray-500">
-                Enter your four digit pin
-              </label>
-              <div className="flex justify-center">
-                <OTPInput
-                  value={otp}
-                  onChange={setOtp}
-                  numInputs={4}
-                  renderSeparator={
-                    <span className="mx-2 text-gray-500">-</span>
+
+            {/* Account number */}
+            {selectedBankCode && (
+              <div>
+                <label className={labelCls}>Account Number</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={accountNumber}
+                  onChange={(e) =>
+                    setAccountNumber(
+                      e.target.value.replace(/\D/g, "").slice(0, 10)
+                    )
                   }
-                  renderInput={(props) => (
-                    <input
-                      {...props}
-                      className="w-12 flex p-6 h-12 text-center border border-gray rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none text-lg font-semibold text-black"
-                    />
-                  )}
+                  placeholder="Enter 10-digit account number"
+                  className={inputLine}
                 />
+                {nameEnquiryLoading && (
+                  <p className="mt-1.5 flex items-center gap-2 text-[12px] text-[#f26a10]">
+                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#f26a10]/30 border-t-[#f26a10]" />
+                    Verifying account name...
+                  </p>
+                )}
+                {nameEnquiryError && (
+                  <p className="mt-1.5 text-[12px] font-medium text-red-600">
+                    {nameEnquiryError}
+                  </p>
+                )}
               </div>
-            </div>
+            )}
 
-            <button
-              onClick={() => {
-                setInitailState(false);
-                setInitailState1(false);
-                setInitailState2(false);
-                setInitailState3(false);
-                setInitailState4(true);
-                setSteps((prevSteps) => prevSteps + 1); // ✅ Correct way to increment state
-              }}
-              type="submit"
-              className="w-full h-[50px] rounded-md flex flex-row-reverse justify-center font-semibold items-center mt-16 text-[13px] bg-[#f58220] text-white"
-            >
-              PROCEED
-            </button>
+            {/* Beneficiary + amount + narration */}
+            {beneficiaryName && (
+              <>
+                <div>
+                  <label className={labelCls}>Beneficiary Name</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={beneficiaryName}
+                    className={`${inputLine} font-semibold`}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Amount</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={amount}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9.]/g, "");
+                      if ((val.match(/\./g) || []).length <= 1)
+                        setAmount(val);
+                    }}
+                    placeholder="0.00"
+                    className={inputLine}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Description</label>
+                  <input
+                    type="text"
+                    value={narration}
+                    onChange={(e) => setNarration(e.target.value)}
+                    placeholder="Enter description"
+                    className={inputLine}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Continue */}
+            <div className="pt-2">
+              <button
+                type="button"
+                disabled={
+                  !beneficiaryName ||
+                  !amount ||
+                  parseFloat(amount) <= 0 ||
+                  commissionLoading
+                }
+                onClick={handleContinue}
+                className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-semibold text-white transition-all ${
+                  beneficiaryName &&
+                  amount &&
+                  parseFloat(amount) > 0 &&
+                  !commissionLoading
+                    ? "cursor-pointer bg-gradient-to-r from-[#f56a10] to-[#e04e05] shadow-[0_6px_18px_rgba(242,106,16,0.28)] hover:brightness-105"
+                    : "cursor-not-allowed bg-[#f26a10]/45"
+                }`}
+              >
+                {commissionLoading ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    <span>Calculating fee...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Continue</span>
+                    <ChevronsRight size={17} />
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         )}
 
-        {initailState4 && (
-          <div
-            className={
-              (steps === 4 && "opacity-1 pointer-events-auto transition-all") ||
-              "opacity-0 pointer-events-none absolute top-0 transition-all"
-            }
-          >
-            <div className="flex flex-col gap-2 items-center">
-              <svg
-                width="70"
-                height="71"
-                viewBox="0 0 70 71"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path
-                  d="M-7.78343e-05 36.213C-7.77511e-05 34.3112 0.143454 32.3736 0.466399 30.4359C2.83468 15.7597 14.7478 3.8107 29.424 1.44242C48.2984 -1.60764 66.0964 10.5567 69.9 29.18C70.1871 30.6512 69.2541 32.0506 67.8188 32.3736C66.3476 32.6606 64.9482 31.7277 64.6252 30.2924C61.3957 14.5397 46.3249 4.20541 30.2852 6.82487C17.8697 8.83432 7.78654 18.9174 5.77709 31.333C3.19351 47.4444 13.5637 62.4794 29.3881 65.673C30.8593 65.9601 31.7923 67.3954 31.5052 68.8307C31.2181 70.3019 29.7828 71.2349 28.3475 70.9478C11.5901 67.5389 -7.85636e-05 52.8986 -7.78343e-05 36.213Z"
-                  fill="#27AE60"
-                />
-                <path
-                  d="M33.112 47.8703C32.2445 47.8703 31.4204 47.5233 30.8131 46.9161L23.9598 40.1061C22.7019 38.8482 22.6585 36.7662 23.9598 35.5083C25.2176 34.2504 27.2997 34.207 28.5576 35.5083L32.9385 39.8458L45.5174 25.1415C46.6886 23.7535 48.7272 23.6234 50.1152 24.7945C51.4599 25.9657 51.6334 28.0043 50.4622 29.3923L35.6278 46.7426C35.0205 47.4366 34.1964 47.827 33.2855 47.8703C33.1988 47.8703 33.1554 47.8703 33.112 47.8703Z"
-                  fill="#27AE60"
-                />
-              </svg>
+        {/* ===== Step 2: Summary ===== */}
+        {step === 2 && (
+          <div className="mt-6">
+            <h3 className="text-center text-[18px] font-semibold text-[#1a1210]">
+              Summary
+            </h3>
 
-              <p className="text-2xl text-[#464255] font-semibold">
-                Transaction Successful
-              </p>
-              <p className="text-sm text-[#464255">
-                Your transaction was successful
-              </p>
+            <div className="mt-5 grid grid-cols-3 items-center gap-2 text-[12px]">
+              <div className="min-w-0 text-left">
+                <p className="text-[11px] text-[#8a817b]">From</p>
+                <p className="mt-0.5 truncate font-mono text-[13px] font-bold text-[#1a1210]">
+                  {user.WalletNumber || user.AccountNumber || "Wallet"}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-[#5d544e]">
+                  {fullName || "—"}
+                </p>
+              </div>
+
+              <div className="flex flex-col items-center justify-center">
+                <p className="text-[15px] font-bold text-[#1a1210]">
+                  ₦
+                  {parseFloat(amount || "0").toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </p>
+                <div className="mt-1.5 flex w-full items-center justify-center">
+                  <span className="h-2 w-2 rounded-full bg-[#f26a10]" />
+                  <span className="h-[2px] flex-1 bg-[#f26a10]" />
+                  <span className="h-2 w-2 rounded-full bg-[#f26a10]" />
+                </div>
+              </div>
+
+              <div className="min-w-0 text-right">
+                <p className="text-[11px] text-[#8a817b]">To</p>
+                <p className="mt-0.5 truncate font-mono text-[13px] font-bold text-[#1a1210]">
+                  {accountNumber}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-[#5d544e]">
+                  {beneficiaryName}
+                </p>
+              </div>
             </div>
 
+            <div className="mt-6 divide-y divide-[#efebe6] border-y border-[#efebe6] text-[13px]">
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#8a817b]">Bank</span>
+                <span className="font-medium text-[#1a1210]">
+                  {selectedBank?.Name}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#8a817b]">Narration</span>
+                <span className="font-medium text-[#1a1210]">
+                  {narration.trim() || "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#8a817b]">Fee</span>
+                <span className="font-medium text-[#1a1210]">
+                  ₦
+                  {commission.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3.5">
+                <span className="font-semibold text-[#1a1210]">
+                  Total Debit
+                </span>
+                <span className="text-[15px] font-bold text-[#1a1210]">
+                  ₦
+                  {totalDebit.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="flex h-12 w-24 shrink-0 items-center justify-center rounded-xl border border-[#e8e3dc] bg-white text-[13.5px] font-semibold text-[#1a1210] transition-colors hover:bg-[#f6f3ee]"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={goToPinStep}
+                className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f56a10] to-[#e04e05] text-[14px] font-semibold text-white shadow-[0_6px_18px_rgba(242,106,16,0.28)] transition-all hover:brightness-105"
+              >
+                <span>Send Money</span>
+                <ChevronsRight size={17} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ===== Step 3: PIN ===== */}
+        {step === 3 && (
+          <div className="mt-6 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff0e6] text-[#f26a10]">
+              <Lock size={22} />
+            </div>
+            <h3 className="mt-4 text-[17px] font-semibold text-[#1a1210]">
+              Enter Transaction PIN
+            </h3>
+            <p className="mt-1 text-[12.5px] text-[#8a817b]">
+              Confirm transfer of ₦
+              {totalDebit.toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}{" "}
+              to {beneficiaryName}
+            </p>
+
+            <div className="mt-6 flex items-center justify-center gap-2 sm:gap-2.5">
+              {[0, 1, 2, 3, 4, 5].map((idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => (pinRefs.current[idx] = el)}
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={1}
+                  disabled={isProcessing}
+                  aria-label={`PIN digit ${idx + 1}`}
+                  value={pin[idx]}
+                  onChange={(e) => handlePinChange(idx, e.target.value)}
+                  onKeyDown={(e) => handlePinKeyDown(idx, e)}
+                  className={`h-11 w-11 rounded-xl border text-center text-[18px] font-bold text-[#1a1210] outline-none transition sm:h-12 sm:w-12 ${
+                    pin[idx]
+                      ? "border-[#f26a10] bg-[#fff0e6]/50"
+                      : "border-[#d9d3cb] bg-white focus:border-[#f26a10] focus:ring-2 focus:ring-[#f26a10]/20"
+                  } ${isProcessing ? "cursor-not-allowed opacity-50" : ""}`}
+                />
+              ))}
+            </div>
+
+            {isProcessing && (
+              <div className="mt-4 flex items-center justify-center gap-2 text-[13px] font-semibold text-[#f26a10]">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#f26a10]/30 border-t-[#f26a10]" />
+                <span>Processing transfer...</span>
+              </div>
+            )}
+
             <button
-              onClick={() => {
-                // setInitailState(false);
-                // setInitailState1(false);
-                // setInitailState2(false);
-                // setInitailState3(false);
-                // setInitailState4(false);
-                closeModal();
-                // setSteps((prevSteps) => prevSteps + 1); // ✅ Correct way to increment state
-              }}
-              type="submit"
-              className="w-full h-[50px] rounded-md flex flex-row-reverse justify-center font-semibold items-center mt-16 text-[13px] bg-[#f58220] text-white"
+              type="button"
+              disabled={isProcessing}
+              onClick={() => setStep(2)}
+              className="mt-6 text-[13px] font-semibold text-[#8a817b] transition-colors hover:text-[#1a1210] disabled:opacity-50"
             >
-              RETURN TO DASHBOARD
+              Back to Summary
             </button>
           </div>
         )}

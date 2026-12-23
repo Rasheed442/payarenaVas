@@ -15,6 +15,8 @@ export default function MainSectionTransfer({
   actionTitle2,
   actionTitle3,
   actionTitle4,
+  hasWallet,
+  data,
 }) {
   return (
     <div className="p-[1.4vw] bg-white grid grid-cols-10 rounded-lg w-full my-4">
@@ -22,13 +24,9 @@ export default function MainSectionTransfer({
         <img src={Card} alt="" className="mobile:py-5" />
       </div>
       <div className="col-span-2 grid place-items-center mr-[1.2vw] border-r border-[#E8E8E8]">
-        {/* <div className="">
-          <div className="font-bold">₦2,850.75</div>
-          <div className="text-sm">Wallet balance</div>
-        </div> */}
         <div
           className="w-[80%] bg-accent1 cursor-pointer text-white rounded-[5px] flex flex-col items-center p-[0.7vw]"
-          onClick={() => action5(true)}
+          onClick={() => action5()}
         >
           <span>
             <svg
@@ -77,7 +75,9 @@ export default function MainSectionTransfer({
               />
             </svg>
           </span>
-          <p className="font-bold text-[10px]">Activate Wallet</p>
+          <p className="font-bold text-[10px]">
+            {hasWallet ? data?.Data?.balance : "Activate Wallet"}
+          </p>
         </div>
       </div>
       <MainSectionCardTransfer
